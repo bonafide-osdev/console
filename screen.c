@@ -121,7 +121,9 @@ static void writech(unsigned char c) {
 		break;
 	}
 	if (scr.xpos >= MAX_X) {
-		writech('\n');
+		// Wrap on the screen only: the debug port gets just what was printed
+		scr.ypos++;
+		scr.xpos = 0;
 	}
 	scroll();
 	
