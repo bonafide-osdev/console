@@ -29,5 +29,5 @@ struct vcs_sys {
 
 void vcs_init(void); // create the data we need
 console *vc_create_console(thread_num owner,size_2d size,char *name); // create a new virtual console
-void vc_reg_device(thread_num owner, u32 devid); // register a display device
+void vc_reg_device(thread_num owner, size_2d size, u32 devid); // register a new device
 #endif

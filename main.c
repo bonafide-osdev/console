@@ -19,8 +19,6 @@ void entry(void)
 {
 	u32 code;
 	set_ipc_name("console");
-//	thread_num con_owner;
-//	lock con_lock = initial_lock;
 	
 	screen_init();
 	vcs_init();
@@ -43,8 +41,10 @@ void entry(void)
 		
 		switch( code )
 		{
-//		case CODE_console_device_register:
-//			break;
+		case CODE_console_device_register:;
+			console_device_register_t *vc_device = (console_device_register_t *)buffer;
+			vc_reg_device(sender , vc_device->max_size , vc_device->id);
+			break;
 		case CODE_console_print:;
 			console_print_t* printmsg = (console_print_t*)buffer;
 			if (printmsg->data_length < BUFFER_SIZE - sizeof(console_print_t))

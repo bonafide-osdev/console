@@ -39,7 +39,8 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	return rcon;
 }
 
-void vc_reg_device(thread_num owner, u32 devid){
+void vc_reg_device(thread_num owner, size_2d size, u32 devid){
+	(void)size; // not kept yet
 	vcsys->device_c++;
 	vcsys->devices = realloc(vcsys->devices, sizeof(device_t*) * vcsys->device_c);
 	vcsys->devices[DID] = malloc(sizeof(device_t));
