@@ -100,7 +100,14 @@ void console_connect(device_t *device, vconsole_t *vcon){ // connects a new cons
 	}
 	dev_change->size.x = vcon->size.x;
 	dev_change->size.y = vcon->size.y;
+
+	// The console remembers which device shows it, by its place in the list
+	for (u32 i = 0; i < vcsys->device_c; i++)
+		if (vcsys->devices[i] == device)
+			vcon->did = (int)i;
+
 	device->vcon = vcon;
+
 	send_ipc(device->driver,VC_dev_control_change, dev_change , sizeof(console_device_change_t), NULL , 0); // set the device to the vcon (it wanted/was forced to take)
 	send_ipc(device->driver,VC_dev_control_change, NULL , 0 , vcon->screen, dev_change->size.x * dev_change->size.y); // send it the data 
 	free(dev_change);
@@ -134,7 +141,6 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 
 void vc_keypress(console_keypress_t *kp, thread_num sender){
 	u32 did;
-	unsigned char vid_array[5];
 	for(did=0;did < vcsys->device_c;did++){
 		if(vcsys->devices[did]->driver.pid == sender.pid && vcsys->devices[did]->did == (u32)kp->did){
 			break;
@@ -146,15 +152,6 @@ void vc_keypress(console_keypress_t *kp, thread_num sender){
 	}
 
 	inq(&vcsys->devices[did]->vcon->keyb, kp->key);
-	vid_array[0] = 0x00;
-	vid_array[1] = 0x00;
-	vid_array[2] = 0x00;
-	vid_array[3] = 0x00;
-	vid_array[4] = kp->key;
-	//send_ipc(who_am_i(), CODE_console_print, &kp->key, 1, NULL, 0);
-	thread_num video = find_ipc_name("video");
-	if (video.pid != INVALID_PID)
-		send_ipc(video, 0x02, vid_array, 5, NULL, 0);
 }
 
 void device_control(thread_num sender,console_device_control_t *dev_control){
@@ -171,7 +168,10 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 
 	switch(dev_control->function){
 	case console_control_list:;
-		struct vcon_list *vlist = malloc((sizeof(struct vcon_list)) * 20);
+		// Shared memory has to be page aligned: virt_alloc, not malloc
+		struct vcon_list *vlist = virt_alloc((sizeof(struct vcon_list)) * 20);
+		if (vlist == NULL)
+			break;
 		memset(vlist, 0, (sizeof(struct vcon_list)) * 20);
 		if(dev_control->value == (u32)-1){
 			for(a = 0,i = 0; i < vcsys->vc_c && a < 20 ; i++){
@@ -200,7 +200,7 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 			// list them all (most is 20,starting at value)
 		}
 		send_ipc(sender, VC_dev_control_list, &a, sizeof(a), vlist, (sizeof(struct vcon_list)) * 20);
-		free(vlist);
+		virt_free(vlist, (sizeof(struct vcon_list)) * 20);
 		break;
 	case console_control_change:;
 		if(dev_control->value >= vcsys->vc_c || vcsys->vcs[dev_control->value] == NULL){
