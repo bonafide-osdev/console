@@ -49,5 +49,118 @@ void vc_reg_device(thread_num owner, size_2d size, u32 devid){
 	vcsys->devices[DID]->did = devid;
 	vcsys->devices[DID]->vcon = NULL;
 	vcsys->devices[DID]->user = NULL;
+	vcsys->devices[DID]->user = NULL;
 }
 
+bool vc_set_user_device(thread_num owner, console_device_auth_t *dev_auth){
+	u32 i;
+
+	for(i=0;i < vcsys->device_c;i++){
+		if(vcsys->devices[i]->driver.pid == owner.pid && vcsys->devices[i]->did == dev_auth->id){
+			break;
+		}
+	}
+
+	if(i < vcsys->device_c){
+		// check if "AUTH" will let them login
+		size_t len = 0;
+		while(len < sizeof(dev_auth->uname) - 1 && dev_auth->uname[len] != '\0') len++;
+		free(vcsys->devices[i]->user);
+		vcsys->devices[i]->user = malloc(len + 1);
+		memcpy(vcsys->devices[i]->user, dev_auth->uname, len);
+		vcsys->devices[i]->user[len] = '\0';
+		return true; // done
+	}
+
+	return false;
+}
+
+bool check_device(thread_num owner, u32 devid){
+	u32 i;
+	
+	for(i=0;i < vcsys->device_c;i++){
+		if(vcsys->devices[i]->driver.pid == owner.pid && vcsys->devices[i]->did == devid){
+			return true;
+		}
+	}
+	return false;
+}
+
+void device_control(thread_num sender,console_device_control_t *dev_control){
+	u32 i,a,did;
+	char *out_b;
+	
+	for(did=0;did < vcsys->device_c;did++){
+		if(vcsys->devices[did]->driver.pid == sender.pid && vcsys->devices[did]->did == dev_control->id){
+			break;
+		}
+	}
+	
+	if(!(did < vcsys->device_c)){
+		return; // device not found
+	}
+
+	out_b = malloc(512);
+
+	switch(dev_control->function){
+	case list:;
+		struct vcon_list *vlist = malloc((sizeof(struct vcon_list)) * 20);
+		memset(vlist, 0, (sizeof(struct vcon_list)) * 20);
+		if(dev_control->value == (u32)-1){
+			for(a = 0,i = 0; i < vcsys->vc_c && a < 20 ; i++){
+				if(vcsys->vcs[i] != NULL){
+					if(vcsys->devices[did]->user != NULL && vcsys->vcs[i]->user != NULL &&
+					   strcmp(vcsys->devices[did]->user,vcsys->vcs[i]->user)==0){
+						vlist[a].id = i;
+						strcpy(vlist[a].uname,vcsys->vcs[i]->user);
+						a++;
+					}
+				}
+			}
+			// just searching for the same user
+		}else{
+			for(a = 0,i = dev_control->value; i < vcsys->vc_c && a < 20 ; i++){
+				if(vcsys->vcs[i] != NULL){
+					vlist[a].id = i;
+					if(vcsys->vcs[i]->user!=NULL){
+						strcpy(vlist[a].uname,vcsys->vcs[i]->user);
+					}else{
+						vlist[a].uname[0] = '\0';
+					}
+					a++;
+				}
+			}
+			// list them all (most is 20,starting at value)
+		}
+		send_ipc(sender, VC_dev_control_list, &a, sizeof(a), vlist, (sizeof(struct vcon_list)) * 20);
+		free(vlist);
+		sprintf(out_b , "Console list(ed) for (%x:%x), it might be yukky (sorry) \n", sender.pid, sender.tid);
+		out(out_b);
+		break;
+	case change:;
+		if(dev_control->value >= vcsys->vc_c || vcsys->vcs[dev_control->value] == NULL){
+			break; // no such virtual console
+		}
+		console_device_change_t *dev_change = (console_device_change_t *)malloc(sizeof(console_device_change_t));
+		for(i = 0; i < vcsys->device_c; i++){
+			if(vcsys->devices[i]->vcon == vcsys->vcs[dev_control->value]){
+				dev_change->size.x = 0;
+				dev_change->size.y = 0;
+				send_ipc(vcsys->devices[i]->driver, VC_dev_control_change, dev_change, sizeof(console_device_change_t), NULL, 0); // set the device to nothing (ie chooser screen)
+				vcsys->devices[i]->vcon = NULL; // no vcon connected
+			}
+		}
+		dev_change->size.x = vcsys->vcs[dev_control->value]->size.x;
+		dev_change->size.y = vcsys->vcs[dev_control->value]->size.y;
+		dev_change->backlog = vcsys->vcs[dev_control->value]->backlog;
+		vcsys->devices[did]->vcon = vcsys->vcs[dev_control->value];
+		send_ipc(vcsys->devices[did]->driver, VC_dev_control_change, &did, sizeof(did), vcsys->vcs[dev_control->value]->screen, dev_change->size.x * dev_change->size.y); // set the device to the vcon it wanted
+		sprintf(out_b , "Console changed to %i for (%x:%x), may cause problems (sorry) \n", dev_control->value, sender.pid, sender.tid);
+		out(out_b);
+		free(dev_change);
+		break;					
+	default:
+		break;
+	}
+	free(out_b);
+}
