@@ -40,10 +40,10 @@ static void writech(unsigned char c) {
 		offset -= offset % 160;
 		offset += 160;
 	} else if (c == '\b') {
-		screen[offset] = 0; // the old mark
-		if (offset >= 2)
-			offset -= 2;
 		screen[offset] = 0;
+
+		if (offset > 0)
+			offset -= 2;
 	} else {
 		screen[offset] = c;
 		offset += 2;
