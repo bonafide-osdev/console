@@ -52,6 +52,4 @@ int deq(queue_t *q, unsigned char *data); // removes a key from queue (or fails)
 int print_vcon(vconsole_t *vcon, char *string); // prints onto the vcon (only for vcons that arent connected to a device)
 int e9_print(const char *string); // prints to e9 (debug only remove asap)
 
-void vc_render(vconsole_t *vcon, thread_num driver);	// render the vconsole data onto the screen
-
 #endif

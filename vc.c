@@ -256,18 +256,3 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 		break;
 	}
 }
-
-void vc_render(vconsole_t *vcon, thread_num driver)
-{
-	// The 80x25 text screen's characters (the video driver adds the attributes)
-	char *screenbuffer = malloc(80 * 25);
-	u32 idx;
-	if (screenbuffer == NULL)
-		return;
-	for (idx = 0; idx < 80 * 25; idx++)
-	{
-		screenbuffer[idx] = idx < (u32)(vcon->size.x * vcon->size.y) ? vcon->screen[idx] : ' ';
-	}
-	send_ipc(driver, 0x01, screenbuffer, 80 * 25, NULL, 0);
-	free(screenbuffer);
-}
