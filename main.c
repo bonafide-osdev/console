@@ -31,7 +31,7 @@ void entry(void)
 	
 	screen_init();
 	
-	out( "console started" );
+	out( "Console started \n" );
 //	init();
 	
 	char* buffer = (char*)malloc(BUFFER_SIZE);
