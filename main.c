@@ -27,7 +27,6 @@ void entry(void)
 //	init();
 	
 	char* buffer = (char*)malloc(BUFFER_SIZE);
-	char *out_b = malloc(512);
 	console_vc_create_t *vc_create = (console_vc_create_t *)buffer;
 	
 	while( 1 )
@@ -74,8 +73,7 @@ void entry(void)
 			}
 			break;
 		default:
-			sprintf(out_b, "Console received %i as code from (%x:%x)\n", (int)code, (int)sender.pid, (int)sender.tid);
-			out( out_b );
+			break;
 		}
 	}
 }

@@ -8,6 +8,7 @@ typedef struct vconsole_s {
 	u8 backlog_p; // where are we atm
 	size_2d size; // size of screen
 	u8 xpos, ypos; // cursor location
+	int did; // which device is in control atm
 	thread_num **owners; // who can read/write this console
 	u8 owner_c; // how many processes own this vc
 	char *user; // username of owner
@@ -34,4 +35,6 @@ void vc_reg_device(thread_num owner, size_2d size, u32 devid); // register a new
 bool vc_set_user_device(thread_num owner, console_device_auth_t *dev_auth); // set the user if "AUTH" says alright
 bool check_device(thread_num owner, u32 devid); // check if the device is registered
 void device_control(thread_num sender,console_device_control_t *dev_control); // handles device control messages
+void console_connect(device_t *device, vconsole_t *vcon); // connects a vcon to a device
+void console_disconnect(device_t *device); // disconnects a vcon from a device
 #endif
