@@ -173,6 +173,23 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 	}
 }
 
+void set_cursor(console_cursor_update_t *ccu, thread_num sender){
+	u32 did;
+
+	for(did=0;did < vcsys->device_c;did++){
+		if(vcsys->devices[did]->driver.pid == sender.pid && vcsys->devices[did]->did == ccu->did){
+			break;
+		}
+	}
+
+	if(!(did < vcsys->device_c) || vcsys->devices[did]->vcon == NULL){
+		return; // device not found, or showing no virtual console
+	}
+
+	vcsys->devices[did]->vcon->curr.x = ccu->loc.x;
+	vcsys->devices[did]->vcon->curr.y = ccu->loc.y;
+}
+
 void vc_keypress(console_keypress_t *kp, thread_num sender){
 	u32 did;
 	for(did=0;did < vcsys->device_c;did++){
