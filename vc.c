@@ -126,6 +126,7 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 		console_phys_print_t* print_do = malloc(sizeof(console_phys_print_t));
 		print_do->start = print_vcon(vcon,printmsg->data,vcsys->devices[vcon->did]->size);
 		// tell the device to update
+		vc_render(vcon, vcsys->devices[vcon->did]->driver);
 		free(print_do);
 	}
 }
@@ -199,4 +200,20 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 	default:
 		break;
 	}
+}
+
+void vc_render(vconsole_t *vcon, thread_num driver)
+{
+	// The 80x25 text screen: each character, then its attribute
+	char *screenbuffer = malloc(80 * 25 * 2);
+	u32 idx;
+	if (screenbuffer == NULL)
+		return;
+	for (idx = 0; idx < 80 * 25; idx++)
+	{
+		screenbuffer[idx * 2] = idx < (u32)(vcon->size.x * vcon->size.y) ? vcon->screen[idx] : ' ';
+		screenbuffer[idx * 2 + 1] = 0x0F;
+	}
+	send_ipc(driver, 0x01, screenbuffer, 80 * 25 * 2, NULL, 0);
+	free(screenbuffer);
 }
