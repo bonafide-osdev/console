@@ -1,12 +1,8 @@
-#define ROWS 24
+#define ROWS 25
 
 // This thing prints stuff in response to IPCs :-)
 // Actually, diag.c sends all print things through it,
 // so it should be useful
-
-// Also, it doesn't touch the last line (so that "test" can put spinny 
-// things there :-) (change ROWS here and in kernel/diag.c to 25 to use all
-// the screen)
 
 #include "os.h"
 #include "vmlayout.h"
@@ -93,7 +89,7 @@ static void find_start(void) {
 	// Clear the screen as the kernel doesn't seem to be using it
 	offset = 0;
 
-	for (int i = 0; i < 160*ROWS*2; i += 2) {
+	for (int i = 0; i < 160*ROWS; i += 2) {
 		screen[i] = 0;
 		screen[i+1] = 7;
 	}
