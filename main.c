@@ -122,6 +122,10 @@ void entry(void) {
 
 	char * buffer = (char *) malloc(BUFFER_SIZE);
 
+#ifdef OUT_BOCHS
+	grab_ioports(0xe9, 1);
+#endif
+
 	while(1) {
 		thread_num sender;
 		
