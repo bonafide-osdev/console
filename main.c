@@ -52,6 +52,9 @@ void entry(void)
 				printmsg->data[printmsg->data_length] = '\0';
 			vc_print(printmsg , sender);
 			break;
+		case CODE_console_get:;
+			// send them back some/all thier queue
+			break;
 		case CODE_keypress:;
 			vc_keypress((console_keypress_t *)buffer, sender);
 			break;
@@ -76,7 +79,6 @@ void entry(void)
 			snprintf(debug,sizeof(debug),"dev_control from 0x%x:0x%x (%i) mode = %s value = %i\n",(unsigned)sender.pid,(unsigned)sender.tid,(int)dev_control->id,dev_control->function == console_control_change ? "change" : "list" , (int)dev_control->value);
 			e9_print(debug);
 			if(check_device(sender,dev_control->id)){ // make sure the device is reg'd
-				e9_print("device_control()\n");
 				device_control(sender,dev_control);
 			}
 			break;
