@@ -1,6 +1,7 @@
 #include "os.h"
 #include "vmlayout.h"
 #include "string.h"
+#include "stdio.h"
 #include "types.h"
 #include "io.h"
 #include "malloc.h"
@@ -28,6 +29,7 @@ void entry(void)
 	
 	char* buffer = (char*)malloc(BUFFER_SIZE);
 	console_vc_create_t *vc_create = (console_vc_create_t *)buffer;
+	char debug[128];
 	
 	while( 1 )
 	{
@@ -71,7 +73,10 @@ void entry(void)
 			break;
 		case CODE_console_device_control:;
 			console_device_control_t *dev_control = (console_device_control_t *)buffer;
+			snprintf(debug,sizeof(debug),"dev_control from 0x%x:0x%x (%i) mode = %s value = %i\n",(unsigned)sender.pid,(unsigned)sender.tid,(int)dev_control->id,dev_control->function == console_control_change ? "change" : "list" , (int)dev_control->value);
+			e9_print(debug);
 			if(check_device(sender,dev_control->id)){ // make sure the device is reg'd
+				e9_print("device_control()\n");
 				device_control(sender,dev_control);
 			}
 			break;

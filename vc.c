@@ -119,7 +119,7 @@ void console_connect(device_t *device, vconsole_t *vcon){ // connects a new cons
 
 	send_ipc(device->driver,VC_dev_control_change, dev_change , sizeof(console_device_change_t), NULL , 0); // set the device to the vcon (it wanted/was forced to take)
 	send_ipc(device->driver,VC_dev_control_change, NULL , 0 , vcon->screen, dev_change->size.x * dev_change->size.y); // send it the data 
-	free(dev_change);
+	free(dev_change); // prevents a memory leak
 }
 
 void console_disconnect(device_t *device){ // disconnects the vconsole from the device
