@@ -67,9 +67,6 @@ static void scroll(vconsole_t *vcon, size_2d size){
 
 // yikes should work
 static void print_vcon_c(vconsole_t *vcon, char c, size_2d size){
-#ifdef OUT_BOCHS
-	outb(0xE9, c);
-#endif
 	switch(c) {
 	case '\n':
 		vcon->curr.y++;
@@ -79,7 +76,10 @@ static void print_vcon_c(vconsole_t *vcon, char c, size_2d size){
 		vcon->curr.x = (vcon->curr.x + 8) & ~(8 - 1);
 		break;
 	case '\b':
-		// wont do this atm (get to it latter)
+		if(vcon->curr.x > 0){
+			vcon->curr.x--;
+		}
+		vcon->screen[vcon->curr.x + (vcon->curr.y * vcon->size.x)] = '\0';
 		break;
 	case '\0':
 		break;
@@ -98,23 +98,22 @@ static void print_vcon_c(vconsole_t *vcon, char c, size_2d size){
 
 // no idea how to track the size_2d of the first byte (but we can try)
 
-size_2d print_vcon(vconsole_t *vcon, char *string, size_2d size){
-	size_2d start;
-	start.x = vcon->curr.x;
-	start.y = vcon->curr.y;
+int print_vcon(vconsole_t *vcon, char *string){
 	while(*string) {
-		print_vcon_c(vcon,*string,size);
-		if(*string == '\n'){
-			start.y--;
-			start.x = 0;
-		}else{
-			start.x++;
-		}
-		if(start.x > size.x){
-			start.y--;
-			start.x = 0;
-		}
+		print_vcon_c(vcon,*string,vcon->size);
 		string++;
 	}
-	return start;
+	return 0;
+}
+
+int e9_print(const char *string){
+#ifdef OUT_BOCHS
+	while(*string) {
+		outportb(0xe9,*string);
+		string++;
+	}
+#else
+	(void)string;
+#endif
+	return 0;
 }

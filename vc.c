@@ -3,6 +3,7 @@
 #include "types.h"
 #include "console.h"
 #include "string.h"
+#include "stdio.h"
 #include "io.h"
 
 #include "vc.h"
@@ -105,6 +106,8 @@ void console_connect(device_t *device, vconsole_t *vcon){ // connects a new cons
 	}
 	dev_change->size.x = vcon->size.x;
 	dev_change->size.y = vcon->size.y;
+	dev_change->curr.x = vcon->curr.x;
+	dev_change->curr.y = vcon->curr.y;
 
 	// The console remembers which device shows it, by its place in the list
 	for (u32 i = 0; i < vcsys->device_c; i++)
@@ -133,13 +136,24 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 		return; // no such virtual console
 	}
 	vconsole_t *vcon = vcsys->vcs[printmsg->to.id];
+	char temp[16];
+	snprintf(temp,sizeof(temp),"%u: ",(unsigned)printmsg->to.id);
+	e9_print(temp);
+	e9_print(printmsg->data);
+	e9_print("\n");
 	if(vcon->did == -1){ // no device connected
-		print_vcon(vcon,printmsg->data,vcon->size);
-	}else{
-		console_phys_print_t* print_do = malloc(sizeof(console_phys_print_t));
-		print_do->start = print_vcon(vcon,printmsg->data,vcsys->devices[vcon->did]->size);
+		print_vcon(vcon,printmsg->data);
+	}else{ // probably could send it printmsg directly (if you changed the to.id)
+		size_t size = sizeof(console_phys_print_t)+printmsg->data_length+1;
+		console_phys_print_t* print_do = malloc(size);
+		if (print_do == NULL)
+			return;
+		print_do->did = vcsys->devices[vcon->did]->did;
+		print_do->length = printmsg->data_length;
+		memcpy(print_do->data,printmsg->data,print_do->length);
+		print_do->data[print_do->length] = '\0';
 		// tell the device to update
-		vc_render(vcon, vcsys->devices[vcon->did]->driver);
+		send_ipc(vcsys->devices[vcon->did]->driver,CODE_phys_print,print_do,size,NULL,0); // send the driver the data and it can print it itself
 		free(print_do);
 	}
 }
