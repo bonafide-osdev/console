@@ -103,7 +103,7 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 	out_b = malloc(512);
 
 	switch(dev_control->function){
-	case list:;
+	case console_control_list:;
 		struct vcon_list *vlist = malloc((sizeof(struct vcon_list)) * 20);
 		memset(vlist, 0, (sizeof(struct vcon_list)) * 20);
 		if(dev_control->value == (u32)-1){
@@ -137,7 +137,7 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 		sprintf(out_b , "Console list(ed) for (%x:%x), it might be yukky (sorry) \n", sender.pid, sender.tid);
 		out(out_b);
 		break;
-	case change:;
+	case console_control_change:;
 		if(dev_control->value >= vcsys->vc_c || vcsys->vcs[dev_control->value] == NULL){
 			break; // no such virtual console
 		}
