@@ -21,6 +21,7 @@ void vcs_init(void){
 }
 
 console *vc_create_console(thread_num owner,size_2d size,char *name){
+	u32 idx;
 	console *rcon = malloc(sizeof(console));
 	rcon->id = vcsys->vc_c;
 	vcsys->vc_c++;
@@ -41,6 +42,10 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	vcsys->vcs[ID]->owners[0]->tid = owner.tid;
 	strcpy(vcsys->vcs[ID]->name,name);
 	vcsys->vcs[ID]->user = NULL;
+	for (idx = 0; idx < (u32)(vcsys->vcs[ID]->size.x * vcsys->vcs[ID]->size.y); idx++)
+	{
+		vcsys->vcs[ID]->screen[idx] = ' ';
+	}
 	return rcon;
 }
 
@@ -173,19 +178,31 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 		if (vlist == NULL)
 			break;
 		memset(vlist, 0, (sizeof(struct vcon_list)) * 20);
-		if(dev_control->value == (u32)-1){
-			for(a = 0,i = 0; i < vcsys->vc_c && a < 20 ; i++){
-				if(vcsys->vcs[i] != NULL){
-					if(vcsys->devices[did]->user != NULL && vcsys->vcs[i]->user != NULL &&
-					   strcmp(vcsys->devices[did]->user,vcsys->vcs[i]->user)==0){
+		if(dev_control->value == (u32)-1)
+		{
+			for(a = 0,i = 0; i < vcsys->vc_c && a < 20 ; i++)
+			{
+				if (vcsys->vcs[i] != NULL)
+				{
+					if (!vcsys->devices[did]->user || !vcsys->vcs[i]->user || !strcmp(vcsys->devices[did]->user, vcsys->vcs[i]->user))
+					{
 						vlist[a].id = i;
-						strcpy(vlist[a].uname,vcsys->vcs[i]->user);
+						if (vcsys->vcs[i]->user)
+						{
+							strcpy(vlist[a].uname,vcsys->vcs[i]->user);
+						}
+						else
+						{
+							strcpy(vlist[a].uname, "");
+						}
 						a++;
 					}
 				}
 			}
 			// just searching for the same user
-		}else{
+		}
+		else
+		{
 			for(a = 0,i = dev_control->value; i < vcsys->vc_c && a < 20 ; i++){
 				if(vcsys->vcs[i] != NULL){
 					vlist[a].id = i;
