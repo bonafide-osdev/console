@@ -52,15 +52,12 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 }
 
 void vc_reg_device(thread_num owner, size_2d size, u32 devid){
-	char string[50];
 	vcsys->device_c++;
 	vcsys->devices = realloc(vcsys->devices, sizeof(device_t*) * vcsys->device_c);
 	vcsys->devices[DID] = malloc(sizeof(device_t));
 	vcsys->devices[DID]->driver.pid = owner.pid;
 	vcsys->devices[DID]->driver.tid = owner.tid;
 	vcsys->devices[DID]->size = size;
-	snprintf(string,sizeof(string),"devid = %u\n",(unsigned)devid);
-	e9_print(string);
 	vcsys->devices[DID]->did = devid;
 	vcsys->devices[DID]->vcon = NULL;
 	vcsys->devices[DID]->user = NULL;
@@ -91,11 +88,8 @@ bool vc_set_user_device(thread_num owner, console_device_auth_t *dev_auth){
 
 bool check_device(thread_num owner, u32 devid){
 	u32 i;
-	char temp[128];
 	for(i=0;i < vcsys->device_c;i++){
-		snprintf(temp,sizeof(temp),"0x%x ?= 0x%x || %u ?= %u\n",(unsigned)vcsys->devices[i]->driver.pid,(unsigned)owner.pid,(unsigned)vcsys->devices[i]->did,(unsigned)devid);
-		e9_print(temp);
-		if(vcsys->devices[i]->driver.pid == owner.pid /*&& vcsys->devices[i]->did == devid dont tell*/){
+		if(vcsys->devices[i]->driver.pid == owner.pid && vcsys->devices[i]->did == devid){
 			return true;
 		}
 	}
@@ -154,6 +148,9 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 		return; // do not print (invalid sender of console print)
 	}
 	vconsole_t *vcon = vcsys->vcs[printmsg->to.id];
+	// Each print is copied to the debug port as one line, prefixed with the
+	// virtual console's number: the only record of consoles not on a screen
+	// (the boot test reads it)
 	char temp[16];
 	snprintf(temp,sizeof(temp),"%u: ",(unsigned)printmsg->to.id);
 	e9_print(temp);
@@ -191,17 +188,18 @@ void vc_keypress(console_keypress_t *kp, thread_num sender){
 	inq(&vcsys->devices[did]->vcon->keyb, kp->key);
 }
 
-int get_key(int console_id){
+int get_key(int console_id, thread_num sender){
 	unsigned char c[1];
-	if(console_id >= 0 && (u32)console_id < vcsys->vc_c && vcsys->vcs[console_id] != NULL){
-		if(!deq(&vcsys->vcs[console_id]->keyb,c)){
-			return (int)c[0];
-		}else{
-			return 0;
-		}
-	}else{
+	if(console_id < 0 || (u32)console_id >= vcsys->vc_c || vcsys->vcs[console_id] == NULL){
 		return 0;
 	}
+	if(!check_owner_list(vcsys->vcs[console_id],sender)){
+		return -1; // not the console's owner
+	}
+	if(!deq(&vcsys->vcs[console_id]->keyb,c)){
+		return (int)c[0];
+	}
+	return 0;
 }
 
 void device_control(thread_num sender,console_device_control_t *dev_control){

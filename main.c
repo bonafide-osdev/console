@@ -20,16 +20,12 @@ void entry(void)
 	u32 code;
 	set_ipc_name("console");
 	
-#ifdef OUT_BOCHS
-	grab_ioports(0xe9, 1);	// print_vcon_c copies everything printed there
-#endif
 	vcs_init();
 	
 //	init();
 	
 	char* buffer = (char*)malloc(BUFFER_SIZE);
 	console_vc_create_t *vc_create = (console_vc_create_t *)buffer;
-	char debug[128];
 	
 	while( 1 )
 	{
@@ -43,10 +39,7 @@ void entry(void)
 		switch( code )
 		{
 		case CODE_console_device_register:;
-			char string[150];
 			console_device_register_t *vc_device = (console_device_register_t *)buffer;
-			snprintf(string,sizeof(string),"vc_reg_dev( 0x%x:0x%x , %u x %u , 0x%x ); ",(unsigned)sender.pid , (unsigned)sender.tid , (unsigned)vc_device->max_size.x , (unsigned)vc_device->max_size.y , (unsigned)vc_device->id);
-			e9_print(string);
 			vc_reg_device(sender , vc_device->max_size , vc_device->id);
 			break;
 		case CODE_console_print:;
@@ -57,7 +50,7 @@ void entry(void)
 			break;
 		case CODE_console_get:;
 			int *console_id = (int *)buffer;
-			int a = get_key(*console_id);
+			int a = get_key(*console_id,sender);
 			send_ipc(sender,0,&a,sizeof(int),NULL,0);
 			break;
 		case CODE_keypress:;
@@ -81,12 +74,8 @@ void entry(void)
 			break;
 		case CODE_console_device_control:;
 			console_device_control_t *dev_control = (console_device_control_t *)buffer;
-			snprintf(debug,sizeof(debug),"dev_control from 0x%x:0x%x (%i) mode = %s value = %i\n",(unsigned)sender.pid,(unsigned)sender.tid,(int)dev_control->id,dev_control->function == console_control_change ? "change" : "list" , (int)dev_control->value);
-			e9_print(debug);
 			if(check_device(sender,dev_control->id)){ // make sure the device is reg'd
 				device_control(sender,dev_control);
-			}else{
-				e9_print("console: device not registered\n");
 			}
 			break;
 		default:
