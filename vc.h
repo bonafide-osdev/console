@@ -5,7 +5,7 @@ typedef struct vconsole_s {
 	char *screen; // full screen data
 	char *buffer; // input backlog
 	u8 backlog; // how long the buffer is
-	struct size size; // size of screen
+	size_2d size; // size of screen
 	u8 xpos, ypos; // cursor location
 	thread_num **owners; // who can read/write this console
 	u8 owner_c; // how many processes own this vc
@@ -28,6 +28,6 @@ struct vcs_sys {
 };
 
 void vcs_init(void); // create the data we need
-console *vc_create_console(thread_num owner,struct size size,char *name); // create a new virtual console
+console *vc_create_console(thread_num owner,size_2d size,char *name); // create a new virtual console
 void vc_reg_device(thread_num owner, u32 devid); // register a display device
 #endif

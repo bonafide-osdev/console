@@ -19,7 +19,8 @@ static void __attribute__((unused)) init(void) {
 	vcs_init();
 }
 
-#define BUFFER_SIZE 1024
+// Big enough for any message the console takes
+#define BUFFER_SIZE (sizeof(console_print_t) + 1)
 
 void entry(void)
 {
@@ -50,7 +51,8 @@ void entry(void)
 //			break;
 		case CODE_console_print:;
 			console_print_t* printmsg = (console_print_t*)buffer;
-			printmsg->data[1023] = '\0';
+			if (printmsg->data_length < sizeof(printmsg->data))
+				printmsg->data[printmsg->data_length] = '\0';
 			out( printmsg->data );
 			break;
 //		case CODE_console_vc_create:

@@ -19,7 +19,7 @@ void vcs_init(void){
 	vcsys->device_c = 0;
 }
 
-console *vc_create_console(thread_num owner,struct size size,char *name){
+console *vc_create_console(thread_num owner,size_2d size,char *name){
 	console *rcon = malloc(sizeof(console));
 	rcon->id = vcsys->vc_c;
 	vcsys->vc_c++;
@@ -40,7 +40,7 @@ console *vc_create_console(thread_num owner,struct size size,char *name){
 
 void vc_reg_device(thread_num owner, u32 devid){
 	vcsys->device_c++;
-	vcsys->devices = realloc(vcsys->devices, sizeof(device_t*)*vcsys->device_c);
+	vcsys->devices = realloc(vcsys->devices, sizeof(device_t*) * vcsys->device_c);
 	vcsys->devices[DID] = malloc(sizeof(device_t));
 	vcsys->devices[DID]->driver.pid = owner.pid;
 	vcsys->devices[DID]->driver.tid = owner.tid;
@@ -48,3 +48,4 @@ void vc_reg_device(thread_num owner, u32 devid){
 	vcsys->devices[DID]->vcon = NULL;
 	vcsys->devices[DID]->user = NULL;
 }
+
