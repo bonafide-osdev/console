@@ -20,7 +20,7 @@ static void __attribute__((unused)) init(void) {
 }
 
 // Big enough for any message the console takes
-#define BUFFER_SIZE (sizeof(console_print_t) + 1)
+#define BUFFER_SIZE (CONSOLE_MESSAGE_MAX + 1)
 
 void entry(void)
 {
@@ -51,7 +51,7 @@ void entry(void)
 //			break;
 		case CODE_console_print:;
 			console_print_t* printmsg = (console_print_t*)buffer;
-			if (printmsg->data_length < sizeof(printmsg->data))
+			if (printmsg->data_length < BUFFER_SIZE - sizeof(console_print_t))
 				printmsg->data[printmsg->data_length] = '\0';
 			out( printmsg->data );
 			break;
