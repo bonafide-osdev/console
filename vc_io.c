@@ -103,15 +103,3 @@ int print_vcon(vconsole_t *vcon, char *string){
 	}
 	return 0;
 }
-
-int e9_print(const char *string){
-#ifdef OUT_BOCHS
-	while(*string) {
-		outportb(0xe9,*string);
-		string++;
-	}
-#else
-	(void)string;
-#endif
-	return 0;
-}

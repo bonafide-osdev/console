@@ -51,6 +51,5 @@ int get_key(int console_id); // allows the console owner (not checked atm) to ge
 int inq(queue_t *q, unsigned char data); // adds key to queue (or fails)
 int deq(queue_t *q, unsigned char *data); // removes a key from queue (or fails)
 int print_vcon(vconsole_t *vcon, char *string); // prints onto the vcon (only for vcons that arent connected to a device)
-int e9_print(const char *string); // prints to e9 (debug only remove asap)
 
 #endif
