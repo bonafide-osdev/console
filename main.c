@@ -48,6 +48,10 @@ void entry(void)
 				printmsg->data[printmsg->data_length] = '\0';
 			vc_print(printmsg , sender);
 			break;
+		case CODE_move_cursor:;
+			console_cursor_move_t* cursormov = (console_cursor_move_t*)buffer;
+			vc_move_cursor(cursormov , sender);
+			break;
 		case VC_dev_move_cur:;
 			console_cursor_update_t *ccu = (console_cursor_update_t *)buffer;
 			if(check_device(sender,ccu->did)){

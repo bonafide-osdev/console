@@ -47,6 +47,7 @@ void console_disconnect(device_t *device); // disconnects a vcon from a device
 void vc_print(console_print_t* printmsg, thread_num sender); // prints to a vcon
 void vc_keypress(console_keypress_t *kp, thread_num sender); // adds a keypress to the queue
 int get_key(int console_id, thread_num sender); // gives the console owner the next keypress from thier console (0 if none)
+void vc_move_cursor(console_cursor_move_t* cursormov, thread_num sender); // should allow user appz to move thier cursor around
 void set_cursor(console_cursor_update_t *ccu, thread_num sender); // allows the device to move the cursor (prevents a known bug also helps out froggey)
 // from vc_io.c
 int inq(queue_t *q, unsigned char data); // adds key to queue (or fails)

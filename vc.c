@@ -173,6 +173,27 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 	}
 }
 
+void vc_move_cursor(console_cursor_move_t* cursormov, thread_num sender){
+	if(cursormov->to.id >= vcsys->vc_c || vcsys->vcs[cursormov->to.id] == NULL){
+		return; // no such virtual console
+	}
+	vconsole_t *vcon = vcsys->vcs[cursormov->to.id];
+	if(!check_owner_list(vcon,sender)){
+		//error
+		return; // do not move (invalid sender of cursor move)
+	}
+	if(vcon->did == -1){ // no device (this is easy)
+		vcon->curr.x = cursormov->loc.x;
+		vcon->curr.y = cursormov->loc.y;
+	}else{ // send it directly to the device (it can send a reply once its done)
+		console_cursor_update_t ccu;
+		ccu.did = vcsys->devices[vcon->did]->did;
+		ccu.loc.x = cursormov->loc.x;
+		ccu.loc.y = cursormov->loc.y;
+		send_ipc(vcsys->devices[vcon->did]->driver,CODE_move_cursor,&ccu,sizeof(ccu),NULL,0); // send the driver the new location
+	}
+}
+
 void set_cursor(console_cursor_update_t *ccu, thread_num sender){
 	u32 did;
 
