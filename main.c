@@ -36,6 +36,7 @@ void entry(void)
 //	init();
 	
 	char* buffer = (char*)malloc(BUFFER_SIZE);
+	char *out_b = malloc(512);
 	console_vc_create_t *vc_create = (console_vc_create_t *)buffer;
 	
 	while( 1 )
@@ -64,7 +65,8 @@ void entry(void)
 			free(new_console);
 			break;
 		default:
-			out( "Console recieved an unknown IPC! \n" );
+			sprintf(out_b, "Console received %i as code from (%x:%x)\n", (int)code, (int)sender.pid, (int)sender.tid);
+			out( out_b );
 		}
 	}
 /*		// Make sure the string's null terminated
