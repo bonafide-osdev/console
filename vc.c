@@ -3,6 +3,7 @@
 #include "types.h"
 #include "console.h"
 #include "string.h"
+#include "io.h"
 
 #include "vc.h"
 
@@ -133,6 +134,7 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 
 void vc_keypress(console_keypress_t *kp, thread_num sender){
 	u32 did;
+	unsigned char vid_array[5];
 	for(did=0;did < vcsys->device_c;did++){
 		if(vcsys->devices[did]->driver.pid == sender.pid && vcsys->devices[did]->did == (u32)kp->did){
 			break;
@@ -144,6 +146,15 @@ void vc_keypress(console_keypress_t *kp, thread_num sender){
 	}
 
 	inq(&vcsys->devices[did]->vcon->keyb, kp->key);
+	vid_array[0] = 0x00;
+	vid_array[1] = 0x00;
+	vid_array[2] = 0x00;
+	vid_array[3] = 0x00;
+	vid_array[4] = kp->key;
+	//send_ipc(who_am_i(), CODE_console_print, &kp->key, 1, NULL, 0);
+	thread_num video = find_ipc_name("video");
+	if (video.pid != INVALID_PID)
+		send_ipc(video, 0x02, vid_array, 5, NULL, 0);
 }
 
 void device_control(thread_num sender,console_device_control_t *dev_control){
@@ -204,16 +215,15 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 
 void vc_render(vconsole_t *vcon, thread_num driver)
 {
-	// The 80x25 text screen: each character, then its attribute
-	char *screenbuffer = malloc(80 * 25 * 2);
+	// The 80x25 text screen's characters (the video driver adds the attributes)
+	char *screenbuffer = malloc(80 * 25);
 	u32 idx;
 	if (screenbuffer == NULL)
 		return;
 	for (idx = 0; idx < 80 * 25; idx++)
 	{
-		screenbuffer[idx * 2] = idx < (u32)(vcon->size.x * vcon->size.y) ? vcon->screen[idx] : ' ';
-		screenbuffer[idx * 2 + 1] = 0x0F;
+		screenbuffer[idx] = idx < (u32)(vcon->size.x * vcon->size.y) ? vcon->screen[idx] : ' ';
 	}
-	send_ipc(driver, 0x01, screenbuffer, 80 * 25 * 2, NULL, 0);
+	send_ipc(driver, 0x01, screenbuffer, 80 * 25, NULL, 0);
 	free(screenbuffer);
 }
