@@ -129,7 +129,10 @@ void entry(void) {
 	while(1) {
 		thread_num sender;
 		
-		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
+		// Clear the buffer first: senders needn't null terminate, and
+		// malloc's memory isn't zeroed
+		memset(buffer, 0, BUFFER_SIZE);
+		receive_ipc(&sender, &code, buffer, BUFFER_SIZE - 1, NULL, 0);
 
 		// Make sure the string's null terminated
 		buffer[BUFFER_SIZE - 1] = 0;
