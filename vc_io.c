@@ -96,8 +96,6 @@ static void print_vcon_c(vconsole_t *vcon, char c, size_2d size){
 	scroll(vcon , size);
 }
 
-// no idea how to track the size_2d of the first byte (but we can try)
-
 int print_vcon(vconsole_t *vcon, char *string){
 	while(*string) {
 		print_vcon_c(vcon,*string,vcon->size);

@@ -43,7 +43,10 @@ void entry(void)
 		switch( code )
 		{
 		case CODE_console_device_register:;
+			char string[150];
 			console_device_register_t *vc_device = (console_device_register_t *)buffer;
+			snprintf(string,sizeof(string),"vc_reg_dev( 0x%x:0x%x , %u x %u , 0x%x ); ",(unsigned)sender.pid , (unsigned)sender.tid , (unsigned)vc_device->max_size.x , (unsigned)vc_device->max_size.y , (unsigned)vc_device->id);
+			e9_print(string);
 			vc_reg_device(sender , vc_device->max_size , vc_device->id);
 			break;
 		case CODE_console_print:;
@@ -53,7 +56,9 @@ void entry(void)
 			vc_print(printmsg , sender);
 			break;
 		case CODE_console_get:;
-			// send them back some/all thier queue
+			int *console_id = (int *)buffer;
+			int a = get_key(*console_id);
+			send_ipc(sender,0,&a,sizeof(int),NULL,0);
 			break;
 		case CODE_keypress:;
 			vc_keypress((console_keypress_t *)buffer, sender);

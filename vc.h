@@ -46,6 +46,7 @@ void console_connect(device_t *device, vconsole_t *vcon); // connects a vcon to 
 void console_disconnect(device_t *device); // disconnects a vcon from a device
 void vc_print(console_print_t* printmsg, thread_num sender); // prints to a vcon
 void vc_keypress(console_keypress_t *kp, thread_num sender); // adds a keypress to the queue
+int get_key(int console_id); // allows the console owner (not checked atm) to get the keypresses from thier console
 // from vc_io.c
 int inq(queue_t *q, unsigned char data); // adds key to queue (or fails)
 int deq(queue_t *q, unsigned char *data); // removes a key from queue (or fails)

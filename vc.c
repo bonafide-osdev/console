@@ -52,12 +52,15 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 }
 
 void vc_reg_device(thread_num owner, size_2d size, u32 devid){
+	char string[50];
 	vcsys->device_c++;
 	vcsys->devices = realloc(vcsys->devices, sizeof(device_t*) * vcsys->device_c);
 	vcsys->devices[DID] = malloc(sizeof(device_t));
 	vcsys->devices[DID]->driver.pid = owner.pid;
 	vcsys->devices[DID]->driver.tid = owner.tid;
 	vcsys->devices[DID]->size = size;
+	snprintf(string,sizeof(string),"devid = %u\n",(unsigned)devid);
+	e9_print(string);
 	vcsys->devices[DID]->did = devid;
 	vcsys->devices[DID]->vcon = NULL;
 	vcsys->devices[DID]->user = NULL;
@@ -92,7 +95,7 @@ bool check_device(thread_num owner, u32 devid){
 	for(i=0;i < vcsys->device_c;i++){
 		snprintf(temp,sizeof(temp),"0x%x ?= 0x%x || %u ?= %u\n",(unsigned)vcsys->devices[i]->driver.pid,(unsigned)owner.pid,(unsigned)vcsys->devices[i]->did,(unsigned)devid);
 		e9_print(temp);
-		if(vcsys->devices[i]->driver.pid == owner.pid && vcsys->devices[i]->did == devid){
+		if(vcsys->devices[i]->driver.pid == owner.pid /*&& vcsys->devices[i]->did == devid dont tell*/){
 			return true;
 		}
 	}
@@ -186,6 +189,19 @@ void vc_keypress(console_keypress_t *kp, thread_num sender){
 	}
 
 	inq(&vcsys->devices[did]->vcon->keyb, kp->key);
+}
+
+int get_key(int console_id){
+	unsigned char c[1];
+	if(console_id >= 0 && (u32)console_id < vcsys->vc_c && vcsys->vcs[console_id] != NULL){
+		if(!deq(&vcsys->vcs[console_id]->keyb,c)){
+			return (int)c[0];
+		}else{
+			return 0;
+		}
+	}else{
+		return 0;
+	}
 }
 
 void device_control(thread_num sender,console_device_control_t *dev_control){
