@@ -78,6 +78,11 @@ static void print_vcon_c(vconsole_t *vcon, char c, size_2d size){
 	case '\b':
 		if(vcon->curr.x > 0){
 			vcon->curr.x--;
+		}else{
+			if(vcon->curr.y > 0){
+				vcon->curr.x = vcon->size.x - 1;
+				vcon->curr.y--;
+			}
 		}
 		vcon->screen[vcon->curr.x + (vcon->curr.y * vcon->size.x)] = '\0';
 		break;
