@@ -1,18 +1,33 @@
 #ifndef __VC_H 
 #define __VC_H
 
-#define NUM_CONSOLES 4 // this does NOT include console 0
-
 typedef struct vconsole_s {
-	char *screen;
-	int xpos, ypos;
-	int attrib;
-	int size;
-	
-	struct vconsole_s *next;
+	char *screen; // full screen data
+	char *buffer; // input backlog
+	u8 backlog; // how long the buffer is
+	struct size size; // size of screen
+	u8 xpos, ypos; // cursor location
+	thread_num **owners; // who can read/write this console
+	u8 owner_c; // how many processes own this vc
+	char *user; // username of owner
+	char name[80]; // insanely long name for vconsole
 } vconsole_t;
 
-void vc_init(void);
-void switch_vc(int);
+typedef struct device_s {
+	thread_num driver; // how to contact them
+	u32 did; // device id
+	char *user; // username the device is running as
+	vconsole_t *vcon; // currently displayed virtual console
+} device_t;
 
+struct vcs_sys {
+	u32 vc_c;
+	u32 device_c;
+	vconsole_t **vcs;
+	device_t **devices;
+};
+
+void vcs_init(void); // create the data we need
+console *vc_create_console(thread_num owner,struct size size,char *name); // create a new virtual console
+void vc_reg_device(thread_num owner, u32 devid); // register a display device
 #endif

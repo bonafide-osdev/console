@@ -1,63 +1,50 @@
+#include "os.h"
 #include "malloc.h"
 #include "types.h"
+#include "console.h"
 #include "string.h"
 
 #include "vc.h"
-#include "screen.h"
 
-#ifdef OUT_SCREEN
-static vconsole_t *console_0;
-static vconsole_t *console_end;
-static int total_vc = 0; 
-vconsole_t *curr_vc;
-#endif
+#define ID rcon->id
+#define DID (vcsys->device_c - 1)
 
-void switch_vc(int vc_num)
-{
-	vconsole_t *tmp = console_0;
-	if(vc_num < 0 || vc_num > total_vc)
-		return;
-	save();
-	for(; vc_num != 0; vc_num--)
-		tmp = tmp->next;
-	curr_vc = tmp;
-	reload();
+struct vcs_sys *vcsys;
+
+void vcs_init(void){
+	vcsys = malloc(sizeof(struct vcs_sys));
+	vcsys->vcs = NULL;
+	vcsys->devices = NULL;
+	vcsys->vc_c = 0;
+	vcsys->device_c = 0;
 }
 
-static void create_console(int size)
-{
-	if(console_end == NULL)
-		return; //uhoh
-	
-	console_end->next = (vconsole_t *)malloc(sizeof(vconsole_t));
-	console_end = console_end->next;
-	
-	console_end->size = size;
-	console_end->screen = (char *)malloc(console_0->size);
-	memsetw(console_end->screen, 0x720, size / 2); // a blank screen
-	console_end->xpos = 0;
-	console_end->ypos = 0;
-	console_end->attrib = 7;
-	console_end->next = NULL;
-	total_vc++;
+console *vc_create_console(thread_num owner,struct size size,char *name){
+	console *rcon = malloc(sizeof(console));
+	rcon->id = vcsys->vc_c;
+	vcsys->vc_c++;
+	vcsys->vcs = realloc(vcsys->vcs,sizeof(vconsole_t*) * vcsys->vc_c);
+	vcsys->vcs[ID] = malloc(sizeof(vconsole_t));
+	vcsys->vcs[ID]->size = size;
+	vcsys->vcs[ID]->screen = (char *)virt_alloc(size.x * size.y);
+	vcsys->vcs[ID]->xpos = 0;
+	vcsys->vcs[ID]->ypos = 0;
+	vcsys->vcs[ID]->owners = malloc(sizeof(thread_num *));
+	vcsys->vcs[ID]->owners[0] = malloc(sizeof(thread_num));
+	vcsys->vcs[ID]->owners[0]->pid = owner.pid;
+	vcsys->vcs[ID]->owners[0]->tid = owner.tid;
+	strcpy(vcsys->vcs[ID]->name,name);
+	vcsys->vcs[ID]->user = name;
+	return rcon;
 }
 
-void vc_init(void)
-{
-	int i;
-	
-	console_end = console_0 = (vconsole_t *)malloc(sizeof(vconsole_t));
-	
-	console_0->size = MAX_X*MAX_Y*2;
-	console_0->screen = (char *)malloc(console_0->size);
-	console_0->xpos = 0;
-	console_0->ypos = 0;
-	console_0->attrib = 7;
-	console_0->next = NULL;
-	
-	curr_vc = console_0;
-	
-	for(i=0; i <= NUM_CONSOLES; i++)
-		create_console(MAX_X*MAX_Y*2);
-	
+void vc_reg_device(thread_num owner, u32 devid){
+	vcsys->device_c++;
+	vcsys->devices = realloc(vcsys->devices, sizeof(device_t*)*vcsys->device_c);
+	vcsys->devices[DID] = malloc(sizeof(device_t));
+	vcsys->devices[DID]->driver.pid = owner.pid;
+	vcsys->devices[DID]->driver.tid = owner.tid;
+	vcsys->devices[DID]->did = devid;
+	vcsys->devices[DID]->vcon = NULL;
+	vcsys->devices[DID]->user = NULL;
 }

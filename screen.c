@@ -6,15 +6,21 @@
 #include "malloc.h"
 #include "threads.h"
 
+#include "console.h"
+
 #include "vc.h"
 #include "screen.h"
 
-#define CUR_LOC (screen + (curr_vc->xpos + curr_vc->ypos * MAX_X) * 2)
+#define CUR_LOC (screen + (scr.xpos + scr.ypos * MAX_X) * 2)
 
 #ifdef OUT_SCREEN
 static volatile unsigned char *screen;
-extern vconsole_t *curr_vc;
- 
+struct
+{
+	int xpos, ypos;
+	int attrib;
+} scr;
+
 static void mov_csr(void);
 static void scroll(void);
 #endif
@@ -22,6 +28,7 @@ static void scroll(void);
 int screen_init(void) {
 #ifdef OUT_SCREEN
 	grab_ioports(0x03D4, 1);
+	grab_ioports(0xe9, 1);
 	// First of all get the screen into our address space
 	screen = (unsigned char *)grab_physical(0xB8000, MAX_X*MAX_Y*2);
 	if (screen == NULL) {
@@ -35,8 +42,8 @@ int screen_init(void) {
 	int x = 0, y = 0;
 	while (y < MAX_Y) {
 		if (*(screen + (x + y * MAX_X) * 2) == 255) {
-			curr_vc->xpos = x;
-			curr_vc->ypos = y;
+			scr.xpos = x;
+			scr.ypos = y;
 			goto fm;
 		} else
 			x++;
@@ -50,10 +57,10 @@ int screen_init(void) {
 	cls();
 	
 	// set up vc0 & other vars
-	curr_vc->xpos = 0;
-	curr_vc->ypos = 0;
+	scr.xpos = 0;
+	scr.ypos = 0;
 fm:
-	curr_vc->attrib = 7;
+	scr.attrib = 7;
 	
 	mov_csr();
 	return 0;
@@ -72,8 +79,8 @@ void find_mark(void)
 	int x = 0, y = 0;
 	while (y < MAX_Y) {
 		if (*(screen + (x + y * MAX_X) * 2) == 255) {
-			curr_vc->xpos = x;
-			curr_vc->ypos = y;
+			scr.xpos = x;
+			scr.ypos = y;
 			return;
 		} else
 			x++;
@@ -82,8 +89,8 @@ void find_mark(void)
 			x = 0;
 		}
 	}
-	curr_vc->xpos = 0;
-	curr_vc->ypos = 0;
+	scr.xpos = 0;
+	scr.ypos = 0;
 }
 
 static void writech(unsigned char c) {
@@ -92,28 +99,28 @@ static void writech(unsigned char c) {
 	//	find_mark();
 	switch(c) {
 	case '\n':
-		curr_vc->ypos++;
-		curr_vc->xpos = 0;
+		scr.ypos++;
+		scr.xpos = 0;
 		break;
 	case '\t':
-		curr_vc->xpos = (curr_vc->xpos + 8) & ~(8 - 1);
+		scr.xpos = (scr.xpos + 8) & ~(8 - 1);
 		break;
 	case '\b':
-		if (!curr_vc->xpos) {
+		if (!scr.xpos) {
 			break;
 		}
-		curr_vc->xpos--;
+		scr.xpos--;
 		*CUR_LOC = ' ';
 		break;
 	case '\0':
 		break;
 	default:
 		*CUR_LOC = c;
-		*(CUR_LOC + 1) = curr_vc->attrib;
-		curr_vc->xpos++;
+		*(CUR_LOC + 1) = scr.attrib;
+		scr.xpos++;
 		break;
 	}
-	if (curr_vc->xpos >= MAX_X) {
+	if (scr.xpos >= MAX_X) {
 		writech('\n');
 	}
 	scroll();
@@ -137,31 +144,31 @@ void out(char const *string) {
 
 void save(void)
 {
-	memcpy(curr_vc->screen, (unsigned char *)screen, curr_vc->size);
+//	memcpy(curr_vc->screen, (unsigned char *)screen, curr_vc->size);
 }
 
 void reload(void)
 {
-	memcpy((unsigned char *)screen, curr_vc->screen, curr_vc->size);
-	mov_csr();
+//	memcpy((unsigned char *)screen, curr_vc->screen, curr_vc->size);
+//	mov_csr();
 }
 
 void get_attrib(char *attrib) {
-	*attrib = curr_vc->attrib;
+	*attrib = scr.attrib;
 }
 
 void set_attrib(char attrib) {
-	curr_vc->attrib = attrib;
+	scr.attrib = attrib;
 }
 
 void getxy(int *x, int *y) {
-	*x = curr_vc->xpos;
-	*y = curr_vc->ypos;
+	*x = scr.xpos;
+	*y = scr.ypos;
 }
 
 void setxy(int x, int y) {
-	curr_vc->xpos = x;
-	curr_vc->ypos = y;
+	scr.xpos = x;
+	scr.ypos = y;
 }
 
 /////////////////////////////////////////////////////////////////////////
@@ -169,9 +176,9 @@ void setxy(int x, int y) {
 static void scroll(void)
 {
 	unsigned char *src;
-
+	
 	src = (unsigned char *)(screen + (MAX_X * 2));	// line 2
-	if (curr_vc->ypos >= MAX_Y) {
+	if (scr.ypos >= MAX_Y) {
 		/* copy up */
 		memcpy((void *)screen, src, (MAX_Y - 1) * MAX_X * 2);
 		
@@ -179,7 +186,7 @@ static void scroll(void)
 		memsetw((unsigned char *)(screen + (MAX_Y - 1) * MAX_X * 2), 0x720, MAX_X);
 		
 		/* and move to it */
-		curr_vc->ypos = MAX_Y - 1;
+		scr.ypos = MAX_Y - 1;
 	}
 }
 
@@ -187,8 +194,8 @@ static void mov_csr(void)
 {
 	unsigned short int offset;
 	
-	offset = curr_vc->xpos + curr_vc->ypos * MAX_X;
-		
+	offset = scr.xpos + scr.ypos * MAX_X;
+	
 	outportb(0x03D4 + 0, 14);	/* MSB of offset to CRTC reg 14 */
 	outportb(0x03D4 + 1, offset >> 8);
 	outportb(0x03D4 + 0, 15);	/* LSB of offset to CRTC reg 15 */
