@@ -5,6 +5,7 @@
 #include "string.h"
 
 #include "vc.h"
+#include "screen.h"
 
 #define ID rcon->id
 #define DID (vcsys->device_c - 1)
@@ -34,7 +35,7 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	vcsys->vcs[ID]->owners[0]->pid = owner.pid;
 	vcsys->vcs[ID]->owners[0]->tid = owner.tid;
 	strcpy(vcsys->vcs[ID]->name,name);
-	vcsys->vcs[ID]->user = name;
+	vcsys->vcs[ID]->user = NULL;
 	return rcon;
 }
 

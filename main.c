@@ -30,11 +30,13 @@ void entry(void)
 //	lock con_lock = initial_lock;
 	
 	screen_init();
+	vcs_init();
 	
 	out( "Console started \n" );
 //	init();
 	
 	char* buffer = (char*)malloc(BUFFER_SIZE);
+	console_vc_create_t *vc_create = (console_vc_create_t *)buffer;
 	
 	while( 1 )
 	{
@@ -55,8 +57,12 @@ void entry(void)
 				printmsg->data[printmsg->data_length] = '\0';
 			out( printmsg->data );
 			break;
-//		case CODE_console_vc_create:
-//			break;
+		case CODE_console_vc_create:;
+			vc_create->name[sizeof(vc_create->name) - 1] = '\0';
+			console *new_console = vc_create_console(sender, vc_create->console_size, vc_create->name);
+			send_ipc( sender , code , new_console , sizeof(console), NULL , 0);
+			free(new_console);
+			break;
 		default:
 			out( "Console recieved an unknown IPC! \n" );
 		}
