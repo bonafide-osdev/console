@@ -49,6 +49,10 @@ void entry(void)
 			if (printmsg->data_length < BUFFER_SIZE - sizeof(console_print_t))
 				printmsg->data[printmsg->data_length] = '\0';
 			out( printmsg->data );
+			vc_print(printmsg , sender);
+			break;
+		case CODE_keypress:;
+			vc_keypress((console_keypress_t *)buffer, sender);
 			break;
 		case CODE_console_vc_create:;
 			vc_create->name[sizeof(vc_create->name) - 1] = '\0';

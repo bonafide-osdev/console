@@ -1,5 +1,5 @@
 MODULE_NAME = console
-C_CODE = main.c vc.c screen.c
+C_CODE = main.c vc.c vc_io.c screen.c
 ASM_CODE = 
 CLEAN = 
 ALL_TARGETS =

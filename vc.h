@@ -1,13 +1,19 @@
 #ifndef __VC_H 
 #define __VC_H
 
+/* thanks to Chris Giese for the queue stuff :-)
+	http://my.execpc.com/~geezer */
+typedef struct	queue_s /* circular queue */
+{
+	unsigned char *data;
+	unsigned char size, in_ptr, out_ptr;
+} queue_t;
+
 typedef struct vconsole_s {
 	char *screen; // full screen data
-	char *buffer; // input backlog
-	u8 backlog; // how long the buffer is
-	u8 backlog_p; // where are we atm
+	queue_t keyb; // keyb queue
 	size_2d size; // size of screen
-	u8 xpos, ypos; // cursor location
+	size_2d curr; // cursor location
 	int did; // which device is in control atm
 	thread_num **owners; // who can read/write this console
 	u8 owner_c; // how many processes own this vc
@@ -17,6 +23,7 @@ typedef struct vconsole_s {
 
 typedef struct device_s {
 	thread_num driver; // how to contact them
+	size_2d size; // max size of device
 	u32 did; // device id
 	char *user; // username the device is running as
 	vconsole_t *vcon; // currently displayed virtual console
@@ -37,4 +44,10 @@ bool check_device(thread_num owner, u32 devid); // check if the device is regist
 void device_control(thread_num sender,console_device_control_t *dev_control); // handles device control messages
 void console_connect(device_t *device, vconsole_t *vcon); // connects a vcon to a device
 void console_disconnect(device_t *device); // disconnects a vcon from a device
+void vc_print(console_print_t* printmsg, thread_num sender); // prints to a vcon
+void vc_keypress(console_keypress_t *kp, thread_num sender); // adds a keypress to the queue
+// from vc_io.c
+int inq(queue_t *q, unsigned char data); // adds key to queue (or fails)
+int deq(queue_t *q, unsigned char *data); // removes a key from queue (or fails)
+size_2d print_vcon(vconsole_t *vcon, char *string, size_2d size); // prints onto the vcon (returning the start point as size_2d in the buffer)
 #endif
