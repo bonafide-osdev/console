@@ -13,6 +13,7 @@ int deq(queue_t *q, unsigned char *data)
 	if(q->out_ptr == q->in_ptr)
 		return -1;
 	*data = q->data[q->out_ptr++];
+	q->data[q->out_ptr - 1] = 0;
 	if(q->out_ptr >= q->size)
 		q->out_ptr = 0;
 	return 0;
