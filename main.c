@@ -12,13 +12,6 @@
 #include "vc.h"
 #include "screen.h"
 
-// Not called at the moment (screen_init grabs the ports itself)
-static void __attribute__((unused)) init(void) {
-	grab_ioports(0xe9, 1);
-	
-	vcs_init();
-}
-
 // Big enough for any message the console takes
 #define BUFFER_SIZE (CONSOLE_MESSAGE_MAX + 1)
 
