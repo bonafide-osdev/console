@@ -41,6 +41,7 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	vcsys->vcs[ID]->owners[0] = malloc(sizeof(thread_num));
 	vcsys->vcs[ID]->owners[0]->pid = owner.pid;
 	vcsys->vcs[ID]->owners[0]->tid = owner.tid;
+	vcsys->vcs[ID]->owner_c = 1;
 	strcpy(vcsys->vcs[ID]->name,name);
 	vcsys->vcs[ID]->user = NULL;
 	for (idx = 0; idx < (u32)(vcsys->vcs[ID]->size.x * vcsys->vcs[ID]->size.y); idx++)
@@ -130,10 +131,22 @@ void console_disconnect(device_t *device){ // disconnects the vconsole from the 
 	free(dev_change);
 }
 
+static bool check_owner_list(vconsole_t *vcon, thread_num t_n){
+	for(u32 i=0;i<vcon->owner_c;i++){
+		if(vcon->owners[i]->pid == t_n.pid){
+			return true;
+		}
+	}
+	return false;
+}
+
 void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto the console (or into memory)
-	(void)sender; // anyone may print to any console for now
 	if(printmsg->to.id >= vcsys->vc_c || vcsys->vcs[printmsg->to.id] == NULL){
 		return; // no such virtual console
+	}
+	if(!check_owner_list(vcsys->vcs[printmsg->to.id],sender)){
+		//error
+		return; // do not print (invalid sender of console print)
 	}
 	vconsole_t *vcon = vcsys->vcs[printmsg->to.id];
 	char temp[16];
