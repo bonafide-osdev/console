@@ -88,8 +88,10 @@ bool vc_set_user_device(thread_num owner, console_device_auth_t *dev_auth){
 
 bool check_device(thread_num owner, u32 devid){
 	u32 i;
-	
+	char temp[128];
 	for(i=0;i < vcsys->device_c;i++){
+		snprintf(temp,sizeof(temp),"0x%x ?= 0x%x || %u ?= %u\n",(unsigned)vcsys->devices[i]->driver.pid,(unsigned)owner.pid,(unsigned)vcsys->devices[i]->did,(unsigned)devid);
+		e9_print(temp);
 		if(vcsys->devices[i]->driver.pid == owner.pid && vcsys->devices[i]->did == devid){
 			return true;
 		}

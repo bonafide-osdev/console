@@ -80,6 +80,8 @@ void entry(void)
 			e9_print(debug);
 			if(check_device(sender,dev_control->id)){ // make sure the device is reg'd
 				device_control(sender,dev_control);
+			}else{
+				e9_print("console: device not registered\n");
 			}
 			break;
 		default:
