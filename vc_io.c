@@ -1,5 +1,6 @@
 #include "string.h"
 #include "console.h"
+#include "io.h"
 #include "vc.h"
 
 /*****************************************************************************
@@ -66,6 +67,9 @@ static void scroll(vconsole_t *vcon, size_2d size){
 
 // yikes should work
 static void print_vcon_c(vconsole_t *vcon, char c, size_2d size){
+#ifdef OUT_BOCHS
+	outb(0xE9, c);
+#endif
 	switch(c) {
 	case '\n':
 		vcon->curr.y++;
@@ -85,7 +89,9 @@ static void print_vcon_c(vconsole_t *vcon, char c, size_2d size){
 		break;
 	}
 	if (vcon->curr.x >= size.x) {
-		print_vcon_c(vcon,'\n',size);
+		// Wrap on the console only: the debug port gets just what was printed
+		vcon->curr.y++;
+		vcon->curr.x = 0;
 	}
 	scroll(vcon , size);
 }

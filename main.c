@@ -10,7 +10,6 @@
 #include "console.h"
 
 #include "vc.h"
-#include "screen.h"
 
 // Big enough for any message the console takes
 #define BUFFER_SIZE (CONSOLE_MESSAGE_MAX + 1)
@@ -20,10 +19,11 @@ void entry(void)
 	u32 code;
 	set_ipc_name("console");
 	
-	screen_init();
+#ifdef OUT_BOCHS
+	grab_ioports(0xe9, 1);	// print_vcon_c copies everything printed there
+#endif
 	vcs_init();
 	
-	out( "Console started \n" );
 //	init();
 	
 	char* buffer = (char*)malloc(BUFFER_SIZE);
@@ -48,7 +48,6 @@ void entry(void)
 			console_print_t* printmsg = (console_print_t*)buffer;
 			if (printmsg->data_length < BUFFER_SIZE - sizeof(console_print_t))
 				printmsg->data[printmsg->data_length] = '\0';
-			out( printmsg->data );
 			vc_print(printmsg , sender);
 			break;
 		case CODE_keypress:;
