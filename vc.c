@@ -27,7 +27,10 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	vcsys->vcs = realloc(vcsys->vcs,sizeof(vconsole_t*) * vcsys->vc_c);
 	vcsys->vcs[ID] = malloc(sizeof(vconsole_t));
 	vcsys->vcs[ID]->size = size;
-	vcsys->vcs[ID]->screen = (char *)virt_alloc(size.x * size.y);
+	vcsys->vcs[ID]->backlog = 100;
+	vcsys->vcs[ID]->backlog_p = 0;
+	vcsys->vcs[ID]->buffer = (char *)virt_alloc((size.x * size.y) + vcsys->vcs[ID]->backlog);
+	vcsys->vcs[ID]->screen = (char *)(vcsys->vcs[ID]->buffer + vcsys->vcs[ID]->backlog);
 	vcsys->vcs[ID]->xpos = 0;
 	vcsys->vcs[ID]->ypos = 0;
 	vcsys->vcs[ID]->owners = malloc(sizeof(thread_num *));
@@ -144,15 +147,19 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 		console_device_change_t *dev_change = (console_device_change_t *)malloc(sizeof(console_device_change_t));
 		for(i = 0; i < vcsys->device_c; i++){
 			if(vcsys->devices[i]->vcon == vcsys->vcs[dev_control->value]){
+				u32 code;
 				dev_change->size.x = 0;
 				dev_change->size.y = 0;
 				send_ipc(vcsys->devices[i]->driver, VC_dev_control_change, dev_change, sizeof(console_device_change_t), NULL, 0); // set the device to nothing (ie chooser screen)
+				receive_ipc_from(vcsys->devices[i]->driver, &code, dev_change, sizeof(console_device_change_t), NULL, 0); // wait for them to send back acceptance and tell use where in the keylog they are
 				vcsys->devices[i]->vcon = NULL; // no vcon connected
+				vcsys->vcs[dev_control->value]->backlog_p = dev_change->backlog_p;
 			}
 		}
 		dev_change->size.x = vcsys->vcs[dev_control->value]->size.x;
 		dev_change->size.y = vcsys->vcs[dev_control->value]->size.y;
 		dev_change->backlog = vcsys->vcs[dev_control->value]->backlog;
+		dev_change->backlog_p = vcsys->vcs[dev_control->value]->backlog_p;
 		vcsys->devices[did]->vcon = vcsys->vcs[dev_control->value];
 		send_ipc(vcsys->devices[did]->driver, VC_dev_control_change, &did, sizeof(did), vcsys->vcs[dev_control->value]->screen, dev_change->size.x * dev_change->size.y); // set the device to the vcon it wanted
 		sprintf(out_b , "Console changed to %i for (%x:%x), may cause problems (sorry) \n", dev_control->value, sender.pid, sender.tid);

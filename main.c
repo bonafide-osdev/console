@@ -57,7 +57,7 @@ void entry(void)
 			send_ipc(sender, code, new_console, sizeof(console), NULL, 0);
 			free(new_console);
 			break;
-		case CODE_console_device_auth:;
+		case CODE_console_device_auth:; // maybe we shouldnt do this this way , maybe console should create a fake virtual console to run login with , just maybe
 			console_device_auth_t *dev_auth = (console_device_auth_t *)buffer;
 			if(check_device(sender,dev_auth->id)){
 				if(vc_set_user_device(sender,dev_auth)){

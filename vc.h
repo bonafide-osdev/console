@@ -5,6 +5,7 @@ typedef struct vconsole_s {
 	char *screen; // full screen data
 	char *buffer; // input backlog
 	u8 backlog; // how long the buffer is
+	u8 backlog_p; // where are we atm
 	size_2d size; // size of screen
 	u8 xpos, ypos; // cursor location
 	thread_num **owners; // who can read/write this console
