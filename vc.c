@@ -5,6 +5,7 @@
 #include "string.h"
 #include "stdio.h"
 #include "io.h"
+#include "auth.h"
 
 #include "vc.h"
 
@@ -42,8 +43,11 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	vcsys->vcs[ID]->owners[0]->pid = owner.pid;
 	vcsys->vcs[ID]->owners[0]->tid = owner.tid;
 	vcsys->vcs[ID]->owner_c = 1;
+	vcsys->vcs[ID]->user = get_user_pid(owner);	// (the owner's user name, from AUTH; NULL if it has none)
+	e9_print("console created for ");
+	e9_print((vcsys->vcs[ID]->user) == NULL ? "NONE" : vcsys->vcs[ID]->user);
+	e9_print("\n");
 	strcpy(vcsys->vcs[ID]->name,name);
-	vcsys->vcs[ID]->user = NULL;
 	for (idx = 0; idx < (u32)(vcsys->vcs[ID]->size.x * vcsys->vcs[ID]->size.y); idx++)
 	{
 		vcsys->vcs[ID]->screen[idx] = ' ';
