@@ -61,7 +61,9 @@ void entry(void)
 		case CODE_console_get:;
 			int *console_id = (int *)buffer;
 			int a = get_key(*console_id,sender);
-			send_ipc(sender,0,&a,sizeof(int),NULL,0);
+			if(a != 0){	// (0: no key yet; the console answers when one comes)
+				send_ipc(sender,0,&a,sizeof(int),NULL,0);
+			}
 			break;
 		case CODE_keypress:;
 			vc_keypress((console_keypress_t *)buffer, sender);

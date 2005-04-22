@@ -43,6 +43,8 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	vcsys->vcs[ID]->owners[0]->pid = owner.pid;
 	vcsys->vcs[ID]->owners[0]->tid = owner.tid;
 	vcsys->vcs[ID]->owner_c = 1;
+	vcsys->vcs[ID]->key_waiter.pid = INVALID_PID;	// no one is waiting for a key
+	vcsys->vcs[ID]->key_waiter.tid = INVALID_TID;
 	vcsys->vcs[ID]->user = get_user_pid(owner);	// (the owner's user name, from AUTH; NULL if it has none)
 	if(vcsys->vcs[ID]->user == NULL){
 		// (AUTH may not have been told about the process yet: give it a turn and ask again)
@@ -229,13 +231,21 @@ void vc_keypress(console_keypress_t *kp, thread_num sender){
 		return; // device not found, or showing no console
 	}
 
-	inq(&vcsys->devices[did]->vcon->keyb, kp->key);
+	vconsole_t *vcon = vcsys->devices[did]->vcon;
+	if(vcon->key_waiter.pid != INVALID_PID){ // someone is waiting for this key
+		int a = (int)kp->key;
+		send_ipc(vcon->key_waiter,0,&a,sizeof(int),NULL,0); // send it to them
+		vcon->key_waiter.pid = INVALID_PID; // yippy no one is waiting
+		vcon->key_waiter.tid = INVALID_TID;
+	}else{ // no one is waiting
+		inq(&vcsys->devices[did]->vcon->keyb, kp->key); // queue it
+	}
 }
 
 int get_key(int console_id, thread_num sender){
 	unsigned char c[1];
 	if(console_id < 0 || (u32)console_id >= vcsys->vc_c || vcsys->vcs[console_id] == NULL){
-		return 0;
+		return -1; // no such console (answered: 0 would leave the asker waiting)
 	}
 	if(!check_owner_list(vcsys->vcs[console_id],sender)){
 		return -1; // not the console's owner
@@ -243,6 +253,8 @@ int get_key(int console_id, thread_num sender){
 	if(!deq(&vcsys->vcs[console_id]->keyb,c)){
 		return (int)c[0];
 	}
+	// no key yet: the asker is answered when one comes (only one can wait)
+	vcsys->vcs[console_id]->key_waiter = sender;
 	return 0;
 }
 
