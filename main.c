@@ -8,7 +8,7 @@
 #include "threads.h"
 #include "locks.h"
 
-#include "console.h"
+#include "console/console.h"
 
 #include "vc.h"
 

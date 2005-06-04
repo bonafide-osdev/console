@@ -1,5 +1,5 @@
 #include "string.h"
-#include "console.h"
+#include "console/console.h"
 #include "io.h"
 #include "vc.h"
 

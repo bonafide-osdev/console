@@ -1,7 +1,7 @@
 #include "os.h"
 #include "malloc.h"
 #include "types.h"
-#include "console.h"
+#include "console/console.h"
 #include "string.h"
 #include "stdio.h"
 #include "io.h"
