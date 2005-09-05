@@ -17,7 +17,6 @@
 
 void entry(void)
 {
-	u32 code;
 	set_ipc_name("console");
 	
 	vcs_init();
@@ -29,14 +28,14 @@ void entry(void)
 	
 	while( 1 )
 	{
-		thread_num sender;
-		
 		// Clear the buffer first: senders needn't null terminate, and
 		// malloc's memory isn't zeroed
 		memset( buffer, 0, BUFFER_SIZE );
-		receive_ipc( &sender, &code, buffer, BUFFER_SIZE - 1, NULL, 0 );
+		struct ipc_mesg ipc_in = { .to = INVALID_PID, .copy_data = buffer, .copy_length = BUFFER_SIZE - 1 };
+		receive_ipc( &ipc_in );
+		pid_t sender = ipc_in.to;
 		
-		switch( code )
+		switch( ipc_in.message )
 		{
 		case CODE_console_device_register:;
 			console_device_register_t *vc_device = (console_device_register_t *)buffer;
@@ -62,7 +61,7 @@ void entry(void)
 			int *console_id = (int *)buffer;
 			int a = get_key(*console_id,sender);
 			if(a != 0){	// (0: no key yet; the console answers when one comes)
-				send_ipc(sender,0,&a,sizeof(int),NULL,0);
+				post_ipc(sender,0,&a,sizeof(int),NULL,0);
 			}
 			break;
 		case CODE_keypress:;
@@ -71,16 +70,16 @@ void entry(void)
 		case CODE_console_vc_create:;
 			vc_create->name[sizeof(vc_create->name) - 1] = '\0';
 			console *new_console = vc_create_console(sender, vc_create->console_size, vc_create->name);
-			send_ipc(sender, code, new_console, sizeof(console), NULL, 0);
+			post_ipc(sender, CODE_console_vc_create, new_console, sizeof(console), NULL, 0);
 			free(new_console);
 			break;
 		case CODE_console_device_auth:; // maybe we shouldnt do this this way , maybe console should create a fake virtual console to run login with , just maybe
 			console_device_auth_t *dev_auth = (console_device_auth_t *)buffer;
 			if(check_device(sender,dev_auth->id)){
 				if(vc_set_user_device(sender,dev_auth)){
-					send_ipc(sender, VC_authorized, NULL, 0, NULL, 0);
+					post_ipc(sender, VC_authorized, NULL, 0, NULL, 0);
 				}else{
-					send_ipc(sender, VC_not_authorized, NULL, 0, NULL, 0);
+					post_ipc(sender, VC_not_authorized, NULL, 0, NULL, 0);
 				}
 			}
 			break;

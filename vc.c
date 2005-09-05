@@ -22,7 +22,7 @@ void vcs_init(void){
 	vcsys->device_c = 0;
 }
 
-console *vc_create_console(thread_num owner,size_2d size,char *name){
+console *vc_create_console(pid_t owner,size_2d size,char *name){
 	u32 idx;
 	console *rcon = malloc(sizeof(console));
 	rcon->id = vcsys->vc_c;
@@ -38,13 +38,10 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	vcsys->vcs[ID]->curr.x = 0;
 	vcsys->vcs[ID]->curr.y = 0;
 	vcsys->vcs[ID]->did = -1;
-	vcsys->vcs[ID]->owners = malloc(sizeof(thread_num *));
-	vcsys->vcs[ID]->owners[0] = malloc(sizeof(thread_num));
-	vcsys->vcs[ID]->owners[0]->pid = owner.pid;
-	vcsys->vcs[ID]->owners[0]->tid = owner.tid;
+	vcsys->vcs[ID]->owners = malloc(sizeof(pid_t));
+	vcsys->vcs[ID]->owners[0] = owner;
 	vcsys->vcs[ID]->owner_c = 1;
-	vcsys->vcs[ID]->key_waiter.pid = INVALID_PID;	// no one is waiting for a key
-	vcsys->vcs[ID]->key_waiter.tid = INVALID_TID;
+	vcsys->vcs[ID]->key_waiter = INVALID_PID;	// no one is waiting for a key
 	vcsys->vcs[ID]->user = get_user_pid(owner);	// (the owner's user name, from AUTH; NULL if it has none)
 	if(vcsys->vcs[ID]->user == NULL){
 		// (AUTH may not have been told about the process yet: give it a turn and ask again)
@@ -59,23 +56,22 @@ console *vc_create_console(thread_num owner,size_2d size,char *name){
 	return rcon;
 }
 
-void vc_reg_device(thread_num owner, size_2d size, u32 devid){
+void vc_reg_device(pid_t owner, size_2d size, u32 devid){
 	vcsys->device_c++;
 	vcsys->devices = realloc(vcsys->devices, sizeof(device_t*) * vcsys->device_c);
 	vcsys->devices[DID] = malloc(sizeof(device_t));
-	vcsys->devices[DID]->driver.pid = owner.pid;
-	vcsys->devices[DID]->driver.tid = owner.tid;
+	vcsys->devices[DID]->driver = owner;
 	vcsys->devices[DID]->size = size;
 	vcsys->devices[DID]->did = devid;
 	vcsys->devices[DID]->vcon = NULL;
 	vcsys->devices[DID]->user = NULL;
 }
 
-bool vc_set_user_device(thread_num owner, console_device_auth_t *dev_auth){
+bool vc_set_user_device(pid_t owner, console_device_auth_t *dev_auth){
 	u32 i;
 
 	for(i=0;i < vcsys->device_c;i++){
-		if(vcsys->devices[i]->driver.pid == owner.pid && vcsys->devices[i]->did == dev_auth->id){
+		if(vcsys->devices[i]->driver == owner && vcsys->devices[i]->did == dev_auth->id){
 			break;
 		}
 	}
@@ -94,10 +90,10 @@ bool vc_set_user_device(thread_num owner, console_device_auth_t *dev_auth){
 	return false;
 }
 
-bool check_device(thread_num owner, u32 devid){
+bool check_device(pid_t owner, u32 devid){
 	u32 i;
 	for(i=0;i < vcsys->device_c;i++){
-		if(vcsys->devices[i]->driver.pid == owner.pid && vcsys->devices[i]->did == devid){
+		if(vcsys->devices[i]->driver == owner && vcsys->devices[i]->did == devid){
 			return true;
 		}
 	}
@@ -124,8 +120,8 @@ void console_connect(device_t *device, vconsole_t *vcon){ // connects a new cons
 
 	device->vcon = vcon;
 
-	send_ipc(device->driver,VC_dev_control_change, dev_change , sizeof(console_device_change_t), NULL , 0); // set the device to the vcon (it wanted/was forced to take)
-	send_ipc(device->driver,VC_dev_control_change, NULL , 0 , vcon->screen, dev_change->size.x * dev_change->size.y); // send it the data 
+	post_ipc(device->driver,VC_dev_control_change, dev_change , sizeof(console_device_change_t), NULL , 0); // set the device to the vcon (it wanted/was forced to take)
+	post_ipc(device->driver,VC_dev_control_change, NULL , 0 , vcon->screen, dev_change->size.x * dev_change->size.y); // send it the data 
 	free(dev_change); // prevents a memory leak
 }
 
@@ -134,20 +130,20 @@ void console_disconnect(device_t *device){ // disconnects the vconsole from the 
 	device->vcon->did = -1; // disconnected
 	dev_change->size.x = 0;
 	dev_change->size.y = 0;
-	send_ipc(device->driver,VC_dev_control_change,dev_change,sizeof(console_device_change_t),NULL,0); // set device to noting
+	post_ipc(device->driver,VC_dev_control_change,dev_change,sizeof(console_device_change_t),NULL,0); // set device to noting
 	free(dev_change);
 }
 
-static bool check_owner_list(vconsole_t *vcon, thread_num t_n){
+static bool check_owner_list(vconsole_t *vcon, pid_t pid){
 	for(u32 i=0;i<vcon->owner_c;i++){
-		if(vcon->owners[i]->pid == t_n.pid){
+		if(vcon->owners[i] == pid){
 			return true;
 		}
 	}
 	return false;
 }
 
-void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto the console (or into memory)
+void vc_print(console_print_t* printmsg, pid_t sender){ //prints data onto the console (or into memory)
 	if(printmsg->to.id >= vcsys->vc_c || vcsys->vcs[printmsg->to.id] == NULL){
 		return; // no such virtual console
 	}
@@ -176,12 +172,12 @@ void vc_print(console_print_t* printmsg, thread_num sender){ //prints data onto 
 		memcpy(print_do->data,printmsg->data,print_do->length);
 		print_do->data[print_do->length] = '\0';
 		// tell the device to update
-		send_ipc(vcsys->devices[vcon->did]->driver,CODE_phys_print,print_do,size,NULL,0); // send the driver the data and it can print it itself
+		post_ipc(vcsys->devices[vcon->did]->driver,CODE_phys_print,print_do,size,NULL,0); // send the driver the data and it can print it itself
 		free(print_do);
 	}
 }
 
-void vc_move_cursor(console_cursor_move_t* cursormov, thread_num sender){
+void vc_move_cursor(console_cursor_move_t* cursormov, pid_t sender){
 	if(cursormov->to.id >= vcsys->vc_c || vcsys->vcs[cursormov->to.id] == NULL){
 		return; // no such virtual console
 	}
@@ -198,15 +194,15 @@ void vc_move_cursor(console_cursor_move_t* cursormov, thread_num sender){
 		ccu.did = vcsys->devices[vcon->did]->did;
 		ccu.loc.x = cursormov->loc.x;
 		ccu.loc.y = cursormov->loc.y;
-		send_ipc(vcsys->devices[vcon->did]->driver,CODE_move_cursor,&ccu,sizeof(ccu),NULL,0); // send the driver the new location
+		post_ipc(vcsys->devices[vcon->did]->driver,CODE_move_cursor,&ccu,sizeof(ccu),NULL,0); // send the driver the new location
 	}
 }
 
-void set_cursor(console_cursor_update_t *ccu, thread_num sender){
+void set_cursor(console_cursor_update_t *ccu, pid_t sender){
 	u32 did;
 
 	for(did=0;did < vcsys->device_c;did++){
-		if(vcsys->devices[did]->driver.pid == sender.pid && vcsys->devices[did]->did == ccu->did){
+		if(vcsys->devices[did]->driver == sender && vcsys->devices[did]->did == ccu->did){
 			break;
 		}
 	}
@@ -219,10 +215,10 @@ void set_cursor(console_cursor_update_t *ccu, thread_num sender){
 	vcsys->devices[did]->vcon->curr.y = ccu->loc.y;
 }
 
-void vc_keypress(console_keypress_t *kp, thread_num sender){
+void vc_keypress(console_keypress_t *kp, pid_t sender){
 	u32 did;
 	for(did=0;did < vcsys->device_c;did++){
-		if(vcsys->devices[did]->driver.pid == sender.pid && vcsys->devices[did]->did == (u32)kp->did){
+		if(vcsys->devices[did]->driver == sender && vcsys->devices[did]->did == (u32)kp->did){
 			break;
 		}
 	}
@@ -232,17 +228,16 @@ void vc_keypress(console_keypress_t *kp, thread_num sender){
 	}
 
 	vconsole_t *vcon = vcsys->devices[did]->vcon;
-	if(vcon->key_waiter.pid != INVALID_PID){ // someone is waiting for this key
+	if(vcon->key_waiter != INVALID_PID){ // someone is waiting for this key
 		int a = (int)kp->key;
-		send_ipc(vcon->key_waiter,0,&a,sizeof(int),NULL,0); // send it to them
-		vcon->key_waiter.pid = INVALID_PID; // yippy no one is waiting
-		vcon->key_waiter.tid = INVALID_TID;
+		post_ipc(vcon->key_waiter,0,&a,sizeof(int),NULL,0); // send it to them
+		vcon->key_waiter = INVALID_PID; // yippy no one is waiting
 	}else{ // no one is waiting
 		inq(&vcsys->devices[did]->vcon->keyb, kp->key); // queue it
 	}
 }
 
-int get_key(int console_id, thread_num sender){
+int get_key(int console_id, pid_t sender){
 	unsigned char c[1];
 	if(console_id < 0 || (u32)console_id >= vcsys->vc_c || vcsys->vcs[console_id] == NULL){
 		return -1; // no such console (answered: 0 would leave the asker waiting)
@@ -258,10 +253,10 @@ int get_key(int console_id, thread_num sender){
 	return 0;
 }
 
-void device_control(thread_num sender,console_device_control_t *dev_control){
+void device_control(pid_t sender,console_device_control_t *dev_control){
 	u32 i,a,did;
 	for(did=0;did < vcsys->device_c;did++){
-		if(vcsys->devices[did]->driver.pid == sender.pid && vcsys->devices[did]->did == dev_control->id){
+		if(vcsys->devices[did]->driver == sender && vcsys->devices[did]->did == dev_control->id){
 			break;
 		}
 	}
@@ -315,7 +310,7 @@ void device_control(thread_num sender,console_device_control_t *dev_control){
 			}
 			// list them all (most is 20,starting at value)
 		}
-		send_ipc(sender, VC_dev_control_list, &a, sizeof(a), vlist, (sizeof(struct vcon_list)) * 20);
+		post_ipc(sender, VC_dev_control_list, &a, sizeof(a), vlist, (sizeof(struct vcon_list)) * 20);
 		virt_free(vlist, (sizeof(struct vcon_list)) * 20);
 		break;
 	case console_control_change:;
