@@ -2,6 +2,7 @@
 #include "vmlayout.h"
 #include "string.h"
 #include "stdio.h"
+#include "diag.h"
 #include "types.h"
 #include "io.h"
 #include "malloc.h"
@@ -86,10 +87,12 @@ void entry(void)
 		case CODE_console_device_control:;
 			console_device_control_t *dev_control = (console_device_control_t *)buffer;
 			if(check_device(sender,dev_control->id)){ // make sure the device is reg'd
+				printf_bochs("dev_control->value = %i\n", (int)dev_control->value);
 				device_control(sender,dev_control);
 			}
 			break;
 		default:
+			printf_bochs("got message with code = %i (0x%x)\n", (int)ipc_in.message, (unsigned)ipc_in.message);
 			break;
 		}
 	}
