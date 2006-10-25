@@ -5,8 +5,13 @@
 
 #include "os/os.h"
 #include "extra/diag.h"
+#include "vc.h"
 
 void entry(void){
+	if(!vcs_init()){
+		debug_printf("CONSOLE: could not start, vcs_init() failed\n");
+		return;
+	}
 	debug_printf("CONSOLE: started\n");
 
 	while(1){
