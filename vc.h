@@ -61,7 +61,17 @@ struct vcs_sys {
 extern struct vcs_sys *vcsys;
 
 bool vcs_init(void);
-console *vc_create_console(cap_id owner, size_2d size, user_t user, char *name);
-bool vc_user_add(user_t u, struct virt_con *c);
+// application (virtual console) side
+console *vc_create_console(cap_id owner, size_2d size, user_t user, char *name); // create a virtual console for a user
+bool vc_user_add(user_t u, struct virt_con *c); // this virtual console (c) is owned by the user (u)
+bool pc_user_add(user_t u, struct phys_con *c); // this physical console (c) is controlled by the user (u)
+// (these are still to be written)
+bool vc_print(cap_id from, console *con, size_t len, char *data); // print (data of length len) to console (con) from cap (from)
+bool vc_cursor_move(cap_id from, console *con, size_2d to); // move the cursor on (con) to (to) as told by (from)
+s32 vc_get(cap_id from, console *con); // get the first queued keypress on console (con) as told by (from)
+size_t vc_gets(cap_id from, console *con, size_t mlen, u16 *buffer); // get the first (mlen or all if less) keypresses for the console (con) and dump them into (buffer) as told by (from)
+
+// device (physical console) side
+bool pc_create_console(cap_id driver, size_2d size, u32 id); // add a new physical console to the system
 
 #endif

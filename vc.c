@@ -86,3 +86,17 @@ bool vc_user_add(user_t u, struct virt_con *c){
 	uc->vcs[uc->vc_count++] = c;
 	return true;
 }
+
+bool pc_user_add(user_t u, struct phys_con *c){
+	struct user_cons *uc = find_user(u);
+	if(uc == NULL){
+		return false;
+	}
+	struct phys_con **t = realloc(uc->pcs, sizeof(struct phys_con *) * (uc->pc_count + 1));
+	if(t == NULL){
+		return false;
+	}
+	uc->pcs = t;
+	uc->pcs[uc->pc_count++] = c;
+	return true;
+}
