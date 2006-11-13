@@ -21,7 +21,7 @@ bool vcs_init(void){
 }
 
 console *vc_create_console(cap_id owner, size_2d size, user_t user, char *name){
-	if(owner == 0){
+	if(owner.id == 0){
 		return NULL; // cant handle this
 	}
 	struct virt_con *me = malloc(sizeof(struct virt_con));
