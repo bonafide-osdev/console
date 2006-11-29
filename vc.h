@@ -36,6 +36,7 @@ struct virt_con {
 
 struct phys_con {
 	cap_id IO; // which IPC pipe does the data go via ?
+	u32 id; // drivers id for us
 	size_2d size; // how big is this console really ?
 	struct virt_con *vc; // which virtual console is currently connected to this device ?
 };
@@ -62,7 +63,7 @@ extern struct vcs_sys *vcsys;
 
 bool vcs_init(void);
 // application (virtual console) side
-console *vc_create_console(cap_id owner, size_2d size, user_t user, char *name); // create a virtual console for a user
+console *vc_create_console(cap_id owner, size_2d size, user_t user, const char *name); // create a virtual console for a user
 bool vc_user_add(user_t u, struct virt_con *c); // this virtual console (c) is owned by the user (u)
 bool pc_user_add(user_t u, struct phys_con *c); // this physical console (c) is controlled by the user (u)
 // (these are still to be written)

@@ -20,29 +20,29 @@ bool vcs_init(void){
 	return true;
 }
 
-console *vc_create_console(cap_id owner, size_2d size, user_t user, char *name){
+console *vc_create_console(cap_id owner, size_2d size, user_t user, const char *name){
 	if(owner.id == 0){
 		return NULL; // cant handle this
 	}
-	struct virt_con *me = malloc(sizeof(struct virt_con));
+	struct virt_con *me = calloc(1, sizeof(struct virt_con)); // (no lines or keys, and the cursor's at the start)
 	console *c = malloc(sizeof(console));
+	char *name_copy = malloc(strlen(name) + 1);
 	struct virt_con **t = realloc(vcsys->vcs, sizeof(struct virt_con *) * (vcsys->vc_count + 1));
 	if(t != NULL){
 		vcsys->vcs = t;
 	}
-	if(me == NULL || c == NULL || t == NULL){
-		free(me);
-		free(c);
-		return NULL;
+	bool ok = (me != NULL && c != NULL && name_copy != NULL && t != NULL);
+	if(ok){
+		me->app = owner;
+		me->size = size;
+		me->name = strcpy(name_copy, name);
+		me->uid = vcsys->uidn;
+		ok = vc_user_add(user, me);
 	}
-	memset(me, 0, sizeof(struct virt_con)); // (no lines or keys, and the cursor's at the start)
-	me->app = owner;
-	me->size = size;
-	me->name = name;
-	me->uid = vcsys->uidn;
-	if(!vc_user_add(user, me)){
+	if(!ok){
 		free(me);
 		free(c);
+		free(name_copy);
 		return NULL;
 	}
 	vcsys->uidn++;
