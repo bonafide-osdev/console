@@ -6,11 +6,15 @@
 #include "os/os.h"
 #include "extra/diag.h"
 #include "vc.h"
+#include "lc.h"
 
 void entry(void){
 	if(!vcs_init()){
 		debug_printf("CONSOLE: could not start, vcs_init() failed\n");
 		return;
+	}
+	if(!lc_init()){
+		debug_printf("CONSOLE: there isn't a local one\n"); // (others can still use it)
 	}
 	debug_printf("CONSOLE: started\n");
 
