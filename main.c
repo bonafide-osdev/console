@@ -23,6 +23,7 @@ static cap_id find_auth(void){
 }
 
 void entry(void){
+	set_description("console");
 	if(!vcs_init()){
 		debug_printf("CONSOLE: could not start, vcs_init() failed\n");
 		return;

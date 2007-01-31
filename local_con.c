@@ -160,8 +160,18 @@ static unsigned char lc_get_key(void){
 
 static void lc_why_screen(void){
 	// save screen
-	// display why
+	u8 saved[WIDTH * HEIGHT * 2];
+	for(size_t i = 0; i < sizeof(saved); i++){
+		saved[i] = screen[i];
+	}
+	lc_cls();
+	// display why (there's nothing to say yet)
+	lc_puts(27, 12, "Press enter to go back");
+	while(lc_get_key() != '\n') ;
 	// restore screen
+	for(size_t i = 0; i < sizeof(saved); i++){
+		screen[i] = saved[i];
+	}
 }
 
 static bool lc_accept(const char *uname, const char *secret){
@@ -267,7 +277,7 @@ bool lc_init(cap_id auth){
 		debug_printf("CONSOLE: can't have the screen\n");
 		return false;
 	}
-	if(create_thread(lc_thread, 8192, "").id == CAP_ALL){
+	if(create_thread(lc_thread, 16384, "").id == CAP_ALL){
 		debug_printf("CONSOLE: can't make a thread\n");
 		return false;
 	}
