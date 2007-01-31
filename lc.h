@@ -7,8 +7,10 @@
 #define lc_h
 
 #include "os/types.h"
+#include "os/cap.h"
 
-// The local console: this machine's screen and keyboard. This starts a thread for it
-bool lc_init(void);
+// The local console: this machine's screen and keyboard. This starts a thread for it.
+// It asks auth who can log in
+bool lc_init(cap_id auth);
 
 #endif

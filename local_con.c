@@ -5,10 +5,14 @@
 
 #include "os/os.h"
 #include "stdlib.h"
+#include "string.h"
 #include "extra/diag.h"
 #include "extra/io.h"
 #include "extra/threads.h"
+#include "auth/auth.h"
 #include "lc.h"
+
+static cap_id auth_cap;
 
 #define SCREEN 0xB8000
 #define SCREEN_SIZE 0x1000 // (a page: 80 * 25 * 2 of it are used)
@@ -152,6 +156,8 @@ static unsigned char lc_get_key(void){
 	}
 }
 
+#define FIELD_LENGTH 18 // (they're this long on the screen)
+
 static void lc_why_screen(void){
 	// save screen
 	// display why
@@ -159,12 +165,23 @@ static void lc_why_screen(void){
 }
 
 static bool lc_accept(const char *uname, const char *secret){
-	(void)secret;
+	const size_t size = sizeof(auth_packet) + sizeof(user_auth_t);
 	debug_printf("CONSOLE: attempting to ident as '%s'\n", uname);
-	return false; // (nobody to ask yet)
+	auth_packet *ap = calloc(1, size);
+	if(ap == NULL){
+		return false;
+	}
+	ap->type = AUTH_AUTH_USER;
+	ap->data_length = sizeof(user_auth_t);
+	user_auth_t *aau = (user_auth_t *)ap->data;
+	_Static_assert(sizeof(aau->name) > FIELD_LENGTH && sizeof(aau->secret) > FIELD_LENGTH, "they fit");
+	strcpy(aau->name, uname);
+	strcpy(aau->secret, secret);
+	bool success = ipc_send(auth_cap, ap, size, NULL, 0) == size && ap->type == AUTH_AUTH_USER && aau->success;
+	debug_printf("CONSOLE: auth has said '%s' about this user\n", success ? "yes" : "no");
+	free(ap);
+	return success;
 }
-
-#define FIELD_LENGTH 18
 
 struct field {
 	int x, y; // where it is
@@ -243,7 +260,8 @@ static void lc_thread(void){
 	lc_cls();
 }
 
-bool lc_init(void){
+bool lc_init(cap_id auth){
+	auth_cap = auth;
 	screen = palloc(SCREEN, SCREEN_SIZE);
 	if(screen == NULL){
 		debug_printf("CONSOLE: can't have the screen\n");
