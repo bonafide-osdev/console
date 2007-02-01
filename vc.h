@@ -6,8 +6,8 @@
 #ifndef vc_h
 #define vc_h
 
-#include "os/types.h"
-#include "os/cap.h"
+#include "sys/types.h"
+#include "sys/cap.h"
 #include "auth/auth.h"
 #include "console/console.h"
 

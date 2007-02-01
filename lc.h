@@ -6,8 +6,8 @@
 #ifndef lc_h
 #define lc_h
 
-#include "os/types.h"
-#include "os/cap.h"
+#include "sys/types.h"
+#include "sys/cap.h"
 
 // The local console: this machine's screen and keyboard. This starts a thread for it.
 // It asks auth who can log in
