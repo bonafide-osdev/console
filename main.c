@@ -22,11 +22,11 @@ static cap_id find_auth(void){
 	return from;
 }
 
-void entry(void){
+int main(void){
 	set_description("console");
 	if(!vcs_init()){
 		debug_printf("CONSOLE: could not start, vcs_init() failed\n");
-		return;
+		return 1;
 	}
 	if(!lc_init(find_auth())){
 		debug_printf("CONSOLE: there isn't a local one\n"); // (others can still use it)
