@@ -165,8 +165,12 @@ static void lc_why_screen(void){
 		saved[i] = screen[i];
 	}
 	lc_cls();
-	// display why (there's nothing to say yet)
-	lc_puts(27, 12, "Press enter to go back");
+	// display why
+	draw_box(0, 0, WIDTH - 1, HEIGHT - 1);
+	lc_puts(1, 1, "this system requires you to identify to protect your account");
+	lc_puts(1, 2, "it may also require something other than your password");
+	lc_puts(1, 3, "that could be a restriction on the time or date or the requirement of a device");
+	lc_puts(1, 5, "Press enter to go back");
 	while(lc_get_key() != '\n') ;
 	// restore screen
 	for(size_t i = 0; i < sizeof(saved); i++){
