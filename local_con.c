@@ -180,7 +180,7 @@ static void lc_why_screen(void){
 
 static bool lc_accept(const char *uname, const char *secret){
 	const size_t size = sizeof(auth_packet) + sizeof(user_auth_t);
-	debug_printf("CONSOLE: attempting to ident as '%s'\n", uname);
+	printf("CONSOLE: attempting to ident as '%s'\n", uname);
 	auth_packet *ap = calloc(1, size);
 	if(ap == NULL){
 		return false;
@@ -192,7 +192,7 @@ static bool lc_accept(const char *uname, const char *secret){
 	strcpy(aau->name, uname);
 	strcpy(aau->secret, secret);
 	bool success = ipc_send(auth_cap, ap, size, NULL, 0) == size && ap->type == AUTH_AUTH_USER && aau->success;
-	debug_printf("CONSOLE: auth has said '%s' about this user\n", success ? "yes" : "no");
+	printf("CONSOLE: auth has said '%s' about this user\n", success ? "yes" : "no");
 	free(ap);
 	return success;
 }
@@ -278,11 +278,11 @@ bool lc_init(cap_id auth){
 	auth_cap = auth;
 	screen = palloc(SCREEN, SCREEN_SIZE);
 	if(screen == NULL){
-		debug_printf("CONSOLE: can't have the screen\n");
+		printf("CONSOLE: can't have the screen\n");
 		return false;
 	}
 	if(create_thread(lc_thread, 16384, "").id == CAP_ALL){
-		debug_printf("CONSOLE: can't make a thread\n");
+		printf("CONSOLE: can't make a thread\n");
 		return false;
 	}
 	return true;
