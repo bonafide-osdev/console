@@ -268,7 +268,8 @@ static void lc_login(void){
 	}
 }
 
-static void lc_thread(void){
+static void lc_thread(void *unused){
+	(void)unused;
 	lc_cls();
 	lc_login();
 	lc_cls();
@@ -281,7 +282,7 @@ bool lc_init(cap_id auth){
 		printf("CONSOLE: can't have the screen\n");
 		return false;
 	}
-	if(create_thread(lc_thread, 16384, "").id == CAP_ALL){
+	if(create_thread(lc_thread, NULL, 16384).id == CAP_ALL){
 		printf("CONSOLE: can't make a thread\n");
 		return false;
 	}
