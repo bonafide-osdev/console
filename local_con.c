@@ -8,7 +8,7 @@
 #include "string.h"
 #include "extra/diag.h"
 #include "extra/io.h"
-#include "extra/threads.h"
+#include <pthread.h>
 #include "auth/auth.h"
 #include "lc.h"
 
@@ -268,11 +268,12 @@ static void lc_login(void){
 	}
 }
 
-static void lc_thread(void *unused){
+static void *lc_thread(void *unused){
 	(void)unused;
 	lc_cls();
 	lc_login();
 	lc_cls();
+	return NULL;
 }
 
 bool lc_init(cap_id auth){
@@ -282,9 +283,11 @@ bool lc_init(cap_id auth){
 		printf("CONSOLE: can't have the screen\n");
 		return false;
 	}
-	if(create_thread(lc_thread, NULL, 16384).id == CAP_ALL){
+	pthread_t thread;
+	if(pthread_create(&thread, NULL, lc_thread, NULL) != 0){
 		printf("CONSOLE: can't make a thread\n");
 		return false;
 	}
+	pthread_detach(thread);
 	return true;
 }
