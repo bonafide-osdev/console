@@ -54,7 +54,7 @@ console *vc_create_console(cap_id owner, size_2d size, user_t user, const char *
 // Find a user's consoles. If they haven't had any, they're added
 static struct user_cons *find_user(user_t u){
 	for(size_t i = 0; i < vcsys->uc_count; i++){
-		if(user_compare(vcsys->ucs[i]->user, u)){
+		if(auth_user_compare(vcsys->ucs[i]->user, u)){
 			return vcsys->ucs[i];
 		}
 	}

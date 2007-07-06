@@ -11,6 +11,6 @@
 
 // The local console: this machine's screen and keyboard. This starts a thread for it.
 // It asks auth who can log in
-bool lc_init(cap_id auth);
+bool lc_init(void);
 
 #endif

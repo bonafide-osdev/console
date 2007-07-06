@@ -12,8 +12,6 @@
 #include "auth/auth.h"
 #include "lc.h"
 
-static cap_id auth_cap;
-
 #define SCREEN 0xB8000
 #define SCREEN_SIZE 0x1000 // (a page: 80 * 25 * 2 of it are used)
 #define WIDTH 80
@@ -191,9 +189,12 @@ static bool lc_accept(const char *uname, const char *secret){
 	_Static_assert(sizeof(aau->name) > FIELD_LENGTH && sizeof(aau->secret) > FIELD_LENGTH, "they fit");
 	strcpy(aau->name, uname);
 	strcpy(aau->secret, secret);
-	bool success = ipc_send(auth_cap, ap, size, NULL, 0) == size && ap->type == AUTH_AUTH_USER && aau->success;
+	bool success = ipc_send(auth_get_cap(), ap, size, NULL, 0) == size && ap->type == AUTH_AUTH_USER && aau->success;
 	printf("CONSOLE: auth has said '%s' about this user\n", success ? "yes" : "no");
 	free(ap);
+	if(success){
+		printf("CONSOLE: devmgr = 0x%x\n", (unsigned)auth_get_service("devmgr").id);
+	}
 	return success;
 }
 
@@ -276,8 +277,7 @@ static void *lc_thread(void *unused){
 	return NULL;
 }
 
-bool lc_init(cap_id auth){
-	auth_cap = auth;
+bool lc_init(void){
 	screen = palloc(SCREEN, SCREEN_SIZE);
 	if(screen == NULL){
 		printf("CONSOLE: can't have the screen\n");
