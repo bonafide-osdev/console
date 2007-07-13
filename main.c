@@ -5,10 +5,8 @@
 
 #include "sys/os.h"
 #include "extra/diag.h"
-#include "extra/threads.h"
 #include "auth/auth.h"
 #include "vc.h"
-#include "lc.h"
 
 int main(void){
 	set_description("console");
@@ -16,14 +14,11 @@ int main(void){
 		printf("CONSOLE: could not start, vcs_init() failed\n");
 		return 1;
 	}
-	bool local = auth_init_connect() && lc_init();
-	printf("CONSOLE: started\n");
-	if(local){
-		// Its thread carries on. (This one mustn't wait for messages: it could
-		// get auth's answers to the other)
-		exit_thread();
+	if(!auth_init_connect()){
+		printf("CONSOLE: could not start, there's no auth\n");
+		return 1;
 	}
-	printf("CONSOLE: there isn't a local one\n"); // (others can still use it)
+	printf("CONSOLE: started\n");
 
 	while(1){
 		// (there's nothing to do yet)
