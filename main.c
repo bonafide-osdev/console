@@ -6,6 +6,7 @@
 #include "sys/os.h"
 #include "extra/diag.h"
 #include "auth/auth.h"
+#include "devmgr/devmgr.h"
 #include "vc.h"
 
 int main(void){
@@ -16,6 +17,10 @@ int main(void){
 	}
 	if(!auth_init_connect()){
 		printf("CONSOLE: could not start, there's no auth\n");
+		return 1;
+	}
+	if(!devmgr_init(auth_get_service("devmgr"))){
+		printf("CONSOLE: could not start, there's no devmgr\n");
 		return 1;
 	}
 	printf("CONSOLE: started\n");
