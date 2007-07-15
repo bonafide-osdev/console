@@ -9,6 +9,18 @@
 #include "devmgr/devmgr.h"
 #include "vc.h"
 
+// Get a driver of this class. It might not have started yet, so this asks a few times
+static cap_id find_driver(const char *classname){
+	cap_id driver = { 0 };
+	for(int i = 0; i < 1000 && driver.id == 0; i++){
+		driver = devmgr_find_by_class(classname);
+		for(int j = 0; j < 100 && driver.id == 0; j++){
+			yield();
+		}
+	}
+	return driver;
+}
+
 int main(void){
 	set_description("console");
 	if(!vcs_init()){
@@ -24,6 +36,12 @@ int main(void){
 		return 1;
 	}
 	printf("CONSOLE: started\n");
+	cap_id video = find_driver("VIDEO");
+	if(video.id == 0){
+		printf("CONSOLE: there isn't any video\n");
+	}else{
+		printf("CONSOLE: found video, cap = 0x%x\n", (unsigned)video.id);
+	}
 
 	while(1){
 		// (there's nothing to do yet)
