@@ -7,6 +7,7 @@
 #include "extra/diag.h"
 #include "auth/auth.h"
 #include "devmgr/devmgr.h"
+#include "console/console.h"
 #include "vc.h"
 
 // Get a driver of this class. It might not have started yet, so this asks a few times
@@ -19,6 +20,19 @@ static cap_id find_driver(const char *classname){
 		}
 	}
 	return driver;
+}
+
+// Clear a screen
+static void clear(cap_id video){
+	console_draw_instruct cdi = {
+		.header = { CONSOLE_DRAW, sizeof(cdi) - sizeof(console_packet) },
+		.cdt = console_cls,
+		.fgcolor = 0xF, // white
+		.bgcolor = 0x1, // on blue
+	};
+	if(!ipc_reply(video, &cdi, sizeof(cdi), NULL, 0)){
+		printf("CONSOLE: couldn't talk to video\n");
+	}
 }
 
 int main(void){
@@ -41,6 +55,7 @@ int main(void){
 		printf("CONSOLE: there isn't any video\n");
 	}else{
 		printf("CONSOLE: found video, cap = 0x%x\n", (unsigned)video.id);
+		clear(video);
 	}
 
 	while(1){
