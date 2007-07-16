@@ -4,6 +4,7 @@
 // this code is covered by the BGL (BFOS Global License)
 
 #include "sys/os.h"
+#include "string.h"
 #include "extra/diag.h"
 #include "auth/auth.h"
 #include "devmgr/devmgr.h"
@@ -35,6 +36,33 @@ static void clear(cap_id video){
 	}
 }
 
+// Say if it's to be drawn on, or printed to
+static void set_mode(cap_id video, console_mode to){
+	console_mode_switch cms = {
+		.header = { CONSOLE_MODE, sizeof(cms) - sizeof(console_packet) },
+		.to = to,
+	};
+	if(!ipc_reply(video, &cms, sizeof(cms), NULL, 0)){
+		printf("CONSOLE: couldn't talk to video\n");
+	}
+}
+
+// Print on a screen (that's in append mode)
+static void print(cap_id video, const char *text){
+	size_t length = strlen(text);
+	char message[sizeof(console_append_mesg) + 80] __attribute__((aligned(4)));
+	console_append_mesg *ca = (console_append_mesg *)message;
+	if(length > 80){
+		length = 80;
+	}
+	ca->header.type = CONSOLE_APPEND;
+	ca->header.data_length = length;
+	memcpy(ca->data, text, length);
+	if(!ipc_reply(video, ca, sizeof(*ca) + length, NULL, 0)){
+		printf("CONSOLE: couldn't talk to video\n");
+	}
+}
+
 int main(void){
 	set_description("console");
 	if(!vcs_init()){
@@ -56,6 +84,10 @@ int main(void){
 	}else{
 		printf("CONSOLE: found video, cap = 0x%x\n", (unsigned)video.id);
 		clear(video);
+		set_mode(video, console_append);
+		for(int i = 0; i < 80; i++){
+			print(video, "CONSOLE\t ");
+		}
 	}
 
 	while(1){
