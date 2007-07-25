@@ -1,65 +1,56 @@
 //              ---- main.c ----
 // this source code (making up part of the console engine)
-// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
+// is copyright 2006-2007 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "sys/os.h"
 #include "string.h"
+#include "sys/os.h"
 #include "extra/diag.h"
 #include "auth/auth.h"
 #include "devmgr/devmgr.h"
-#include "console/console.h"
+
+#include "console.h"
 #include "vc.h"
 
-// Get a driver of this class. It might not have started yet, so this asks a few times
-static cap_id find_driver(const char *classname){
-	cap_id driver = { 0 };
-	for(int i = 0; i < 1000 && driver.id == 0; i++){
-		driver = devmgr_find_by_class(classname);
-		for(int j = 0; j < 100 && driver.id == 0; j++){
-			yield();
+// Any of the packets that devmgr or the drivers send
+union packet {
+	console_packet header; // (devmgr's is the same)
+	devmgr_find_class found;
+	console_ident ident;
+	console_keypress key;
+};
+
+// We use every driver for these
+static const char *const classes[] = { "VIDEO", "TEXT" };
+#define CLASSES (sizeof(classes) / sizeof(classes[0]))
+
+// devmgr has a driver for us, which knows, and will say what it has
+static void got_driver(devmgr_find_class *defc, cap_id driver){
+	defc->classname[sizeof(defc->classname) - 1] = '\0';
+	printf("CONSOLE: found %s, cap = 0x%x\n", defc->classname, (unsigned)driver.id);
+	if(!devmgr_want_class(defc->classname)){ // (there could be more)
+		printf("CONSOLE: couldn't talk to devmgr\n");
+	}
+}
+
+static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
+	bool ok = true;
+	if(from.id == devmgr_get_cap().id){
+		if(size == sizeof(p->found) && p->header.type == DEVMGR_ENGINE_FIND_CLASS && cap.id != 0){
+			got_driver(&p->found, cap);
+			return;
 		}
+	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_OUTPUT){
+		ok = output_add(from, p->ident.drivid);
+	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_INPUT){
+		ok = input_add(from, p->ident.drivid);
+	}else if(size == sizeof(p->key) && p->header.type == CONSOLE_KEYPRESS){
+		input_key(from, &p->key);
+	}else{
+		printf("CONSOLE: not sure how to handle 0x%x (%u bytes)\n", (unsigned)p->header.type, (unsigned)size);
 	}
-	return driver;
-}
-
-// Clear a screen
-static void clear(cap_id video){
-	console_draw_instruct cdi = {
-		.header = { CONSOLE_DRAW, sizeof(cdi) - sizeof(console_packet) },
-		.cdt = console_cls,
-		.fgcolor = 0xF, // white
-		.bgcolor = 0x1, // on blue
-	};
-	if(!ipc_reply(video, &cdi, sizeof(cdi), NULL, 0)){
-		printf("CONSOLE: couldn't talk to video\n");
-	}
-}
-
-// Say if it's to be drawn on, or printed to
-static void set_mode(cap_id video, console_mode to){
-	console_mode_switch cms = {
-		.header = { CONSOLE_MODE, sizeof(cms) - sizeof(console_packet) },
-		.to = to,
-	};
-	if(!ipc_reply(video, &cms, sizeof(cms), NULL, 0)){
-		printf("CONSOLE: couldn't talk to video\n");
-	}
-}
-
-// Print on a screen (that's in append mode)
-static void print(cap_id video, const char *text){
-	size_t length = strlen(text);
-	char message[sizeof(console_append_mesg) + 80] __attribute__((aligned(4)));
-	console_append_mesg *ca = (console_append_mesg *)message;
-	if(length > 80){
-		length = 80;
-	}
-	ca->header.type = CONSOLE_APPEND;
-	ca->header.data_length = length;
-	memcpy(ca->data, text, length);
-	if(!ipc_reply(video, ca, sizeof(*ca) + length, NULL, 0)){
-		printf("CONSOLE: couldn't talk to video\n");
+	if(!ok){
+		printf("CONSOLE: couldn't add what a driver has\n");
 	}
 }
 
@@ -77,25 +68,20 @@ int main(void){
 		printf("CONSOLE: could not start, there's no devmgr\n");
 		return 1;
 	}
-	printf("CONSOLE: started\n");
-	cap_id video = find_driver("VIDEO");
-	if(video.id == 0){
-		printf("CONSOLE: there isn't any video\n");
-	}else{
-		printf("CONSOLE: found video, cap = 0x%x\n", (unsigned)video.id);
-		clear(video);
-		set_mode(video, console_append);
-		for(int i = 0; i < 80; i++){
-			print(video, "CONSOLE\t ");
+	for(size_t i = 0; i < CLASSES; i++){
+		if(!devmgr_want_class(classes[i])){
+			printf("CONSOLE: couldn't ask for %s\n", classes[i]);
 		}
 	}
-
+	printf("CONSOLE: started\n");
 	while(1){
-		// (there's nothing to do yet)
-		cap_id from = { CAP_ALL };
-		char message;
-		if(ipc_recv(&from, &message, sizeof(message), NULL, 0, true) == 0){
-			yield();
+		union packet p;
+		cap_id from = { CAP_ALL }, cap = { 0 };
+		size_t size = ipc_recv(&from, &p, sizeof(p), &cap, 1, true);
+		if(size >= sizeof(p.header)){
+			handle_message(from, &p, size, cap);
+		}else if(size == 0){
+			yield(); // (NPM's doesn't wait)
 		}
 	}
 }

@@ -35,8 +35,9 @@ struct virt_con {
 };
 
 struct phys_con {
-	cap_id IO; // which IPC pipe does the data go via ?
-	u32 id; // drivers id for us
+	size_t input; // which keyboard is it ? (ids from console.h)
+	size_t output; // and which screen ?
+	user_t user; // which user is logged in ?
 	size_2d size; // how big is this console really ?
 	struct virt_con *vc; // which virtual console is currently connected to this device ?
 };
@@ -73,6 +74,6 @@ s32 vc_get(cap_id from, console *con); // get the first queued keypress on conso
 size_t vc_gets(cap_id from, console *con, size_t mlen, u16 *buffer); // get the first (mlen or all if less) keypresses for the console (con) and dump them into (buffer) as told by (from)
 
 // device (physical console) side
-bool pc_create_console(cap_id driver, size_2d size, u32 id); // add a new physical console to the system
+bool pc_create_console(size_t input, size_t output, size_t *id); // add a new physical console to the system
 
 #endif

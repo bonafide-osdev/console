@@ -1,0 +1,68 @@
+//              ---- input.c ----
+// this source code (making up part of the console engine)
+// is copyright 2007 ScottNZ LTD, ALL RIGHTS RESERVED
+// this code is covered by the BGL (BFOS Global License)
+
+#include "stdlib.h"
+#include "sys/os.h"
+#include "extra/diag.h"
+
+#include "console.h"
+
+struct input_device {
+	cap_id cap; // its driver
+	u32 drivid; // the driver's id for it
+	bool connected; // is it part of a physical console yet ?
+	size_t pc; // which one
+};
+
+static struct input_device *inputs;
+static size_t input_count = 0;
+
+bool input_add(cap_id driver, u32 drivid){
+	struct input_device *t = realloc(inputs, sizeof(struct input_device) * (input_count + 1));
+	if(t == NULL){
+		return false;
+	}
+	inputs = t;
+	inputs[input_count++] = (struct input_device){ .cap = driver, .drivid = drivid };
+	console_ident ci = {
+		.header = { CONSOLE_IDENT_INPUT, sizeof(ci) - sizeof(console_packet) },
+		.conid = input_count,
+		.drivid = drivid,
+	};
+	printf("CONSOLE: keyboard %u\n", (unsigned)input_count);
+	return ipc_reply(driver, &ci, sizeof(ci), NULL, 0);
+}
+
+// Which screen is this key for ? They're 1 to 9, and then a to z
+static bool screen_of_key(u8 key, size_t *id){
+	if(key >= '1' && key <= '9'){
+		*id = key - '1';
+		return true;
+	}
+	if(key >= 'a' && key <= 'z'){
+		*id = key - 'a' + 9;
+		return true;
+	}
+	return false;
+}
+
+void input_key(cap_id from, const console_keypress *ck){
+	if(ck->id == 0 || ck->id > input_count || inputs[ck->id - 1].cap.id != from.id){
+		printf("CONSOLE: a key from a keyboard that isn't theirs\n");
+		return;
+	}
+	struct input_device *in = &inputs[ck->id - 1];
+	size_t screen;
+	if(in->connected){
+		return; // (the physical console should know about it)
+	}
+	if((ck->keymasks & CONSOLE_KP_CTRL) && screen_of_key(ck->value, &screen)){
+		if(output_can_pair(screen)){
+			in->connected = output_pair(ck->id - 1, screen, &in->pc);
+		}else{
+			printf("CONSOLE: cant pair with %u\n", (unsigned)screen + 1);
+		}
+	}
+}
