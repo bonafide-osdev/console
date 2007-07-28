@@ -8,6 +8,7 @@
 #include "extra/diag.h"
 
 #include "console.h"
+#include "vc.h"
 
 struct input_device {
 	cap_id cap; // its driver
@@ -56,7 +57,8 @@ void input_key(cap_id from, const console_keypress *ck){
 	struct input_device *in = &inputs[ck->id - 1];
 	size_t screen;
 	if(in->connected){
-		return; // (the physical console should know about it)
+		pc_add_input(in->pc, ck);
+		return;
 	}
 	if((ck->keymasks & CONSOLE_KP_CTRL) && screen_of_key(ck->value, &screen)){
 		if(output_can_pair(screen)){

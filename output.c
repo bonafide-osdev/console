@@ -82,5 +82,8 @@ bool output_pair(size_t input, size_t output, size_t *pc){
 	outputs[output].connected = true;
 	outputs[output].pc = *pc;
 	printf("CONSOLE: keyboard %u and screen %u are a console now\n", (unsigned)input + 1, (unsigned)output + 1);
+	const char done[] = "Pairing successful\n";
+	output_print(output, done, strlen(done));
+	pc_do_login(*pc);
 	return true;
 }

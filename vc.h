@@ -34,7 +34,14 @@ struct virt_con {
 	char *name; // the name of this vc (displayed when user is given choice of consoles)
 };
 
+typedef enum { pc_login_user, pc_login_pass, pc_menu } pc_state;
+
 struct phys_con {
+	pc_state state; // what are keys for ?
+	char username[32]; // who they say they are (ended by a 0, as auth wants)
+	char password[64]; // (all 0s as soon as possible)
+	size_t user_length;
+	size_t pass_length;
 	size_t input; // which keyboard is it ? (ids from console.h)
 	size_t output; // and which screen ?
 	user_t user; // which user is logged in ?
@@ -75,5 +82,7 @@ size_t vc_gets(cap_id from, console *con, size_t mlen, u16 *buffer); // get the 
 
 // device (physical console) side
 bool pc_create_console(size_t input, size_t output, size_t *id); // add a new physical console to the system
+void pc_do_login(size_t id); // prompt for login on the console
+void pc_add_input(size_t id, const console_keypress *ck); // a key was pressed on this physical console
 
 #endif
