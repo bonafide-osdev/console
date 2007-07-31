@@ -3,6 +3,7 @@
 // is copyright 2006-2007 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
+#include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
 #include "sys/os.h"
@@ -67,6 +68,35 @@ static bool authenticate(const struct phys_con *pc){
 	return success;
 }
 
+// (these are the same for all of our keyboards)
+#define KEY_F1 0x80
+#define KEY_F3 0x82
+
+static void do_menu(const struct phys_con *pc){
+	const struct user_cons *uc = user_find(pc->username);
+	if(uc == NULL){
+		return;
+	}
+	char line[80];
+	snprintf(line, sizeof(line), "Hello %s you have %u running process%s\n", pc->username, (unsigned)uc->vc_count, (uc->vc_count == 1) ? "" : "es");
+	print(pc, line);
+	for(size_t i = 0; i < uc->vc_count; i++){
+		snprintf(line, sizeof(line), "%u: %s\n", (unsigned)i + 1, uc->vcs[i]->name);
+		print(pc, line);
+	}
+	print(pc, "Hit ctrl + [num] to access application [num]\n F1 to get back here, F2 to start a new program, F3 to logout\n");
+}
+
+static void do_logout(size_t id){
+	struct phys_con *pc = vcsys->pcs[id];
+	pc_user_del(pc->username, pc);
+	printf("CONSOLE: '%s' has logged out\n", pc->username);
+	print(pc, "Goodbye ");
+	print(pc, pc->username);
+	print(pc, "\n");
+	pc_do_login(id);
+}
+
 static void login(size_t id){
 	struct phys_con *pc = vcsys->pcs[id];
 	print(pc, "\n");
@@ -74,12 +104,12 @@ static void login(size_t id){
 	memset(pc->password, 0, sizeof(pc->password));
 	pc->pass_length = 0;
 	printf("CONSOLE: auth has said '%s' about '%s'\n", success ? "yes" : "no", pc->username);
-	if(!success){
+	if(!success || !pc_user_add(pc->username, pc)){
 		pc_do_login(id);
 		return;
 	}
 	pc->state = pc_menu;
-	print(pc, "Ok, so now I would show you some pretty menu of all your applications, but it's not finished\n");
+	do_menu(pc);
 }
 
 // A key for some text that's being typed. It shows as 'show' (0: as itself)
@@ -114,7 +144,12 @@ void pc_add_input(size_t id, const console_keypress *ck){
 				text_key(pc, pc->password, &pc->pass_length, sizeof(pc->password), ck->value, '*');
 			}
 			break;
-		case pc_menu:
+		case pc_menu: // (there are no applications to start or go to yet)
+			if(ck->value == KEY_F1){
+				do_menu(pc);
+			}else if(ck->value == KEY_F3){
+				do_logout(id);
+			}
 			break;
 	}
 }
