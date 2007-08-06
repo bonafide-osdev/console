@@ -34,7 +34,7 @@ struct virt_con {
 	char *name; // the name of this vc (displayed when user is given choice of consoles)
 };
 
-typedef enum { pc_login_user, pc_login_pass, pc_menu } pc_state;
+typedef enum { pc_login_user, pc_login_pass, pc_menu, pc_app } pc_state;
 
 struct phys_con {
 	pc_state state; // what are keys for ?
@@ -42,6 +42,8 @@ struct phys_con {
 	char password[64]; // (all 0s as soon as possible)
 	size_t user_length;
 	size_t pass_length;
+	char app[256]; // which application to start
+	size_t app_length;
 	size_t input; // which keyboard is it ? (ids from console.h)
 	size_t output; // and which screen ?
 	size_2d size; // how big is this console really ?

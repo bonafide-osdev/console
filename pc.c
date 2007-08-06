@@ -70,6 +70,7 @@ static bool authenticate(const struct phys_con *pc){
 
 // (these are the same for all of our keyboards)
 #define KEY_F1 0x80
+#define KEY_F2 0x81
 #define KEY_F3 0x82
 
 static void do_menu(const struct phys_con *pc){
@@ -85,6 +86,18 @@ static void do_menu(const struct phys_con *pc){
 		print(pc, line);
 	}
 	print(pc, "Hit ctrl + [num] to access application [num]\n F1 to get back here, F2 to start a new program, F3 to logout\n");
+}
+
+static void do_app(struct phys_con *pc){
+	print(pc, "\nWhich program to start ? ( :mp:/path/to/app )\n");
+	memset(pc->app, 0, sizeof(pc->app));
+	pc->app_length = 0;
+	pc->state = pc_app;
+}
+
+static void start_app(struct phys_con *pc){
+	print(pc, "\nSorry cannot start applications yet\n");
+	pc->state = pc_menu;
 }
 
 static void do_logout(size_t id){
@@ -147,8 +160,21 @@ void pc_add_input(size_t id, const console_keypress *ck){
 		case pc_menu: // (there are no applications to start or go to yet)
 			if(ck->value == KEY_F1){
 				do_menu(pc);
+			}else if(ck->value == KEY_F2){
+				do_app(pc);
 			}else if(ck->value == KEY_F3){
 				do_logout(id);
+			}
+			break;
+		case pc_app:
+			if(ck->value == '\n'){
+				start_app(pc);
+			}else if(ck->value == KEY_F1){
+				pc->state = pc_menu;
+				print(pc, "\n");
+				do_menu(pc);
+			}else{
+				text_key(pc, pc->app, &pc->app_length, sizeof(pc->app), ck->value, 0);
 			}
 			break;
 	}
