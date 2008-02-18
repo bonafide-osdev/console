@@ -6,6 +6,7 @@
 #include "sys/os.h"
 #include "stdlib.h"
 #include "string.h"
+#include "extra/diag.h"
 #include "vc.h"
 
 struct vcs_sys *vcsys;
@@ -20,33 +21,82 @@ bool vcs_init(void){
 	return true;
 }
 
-console *vc_create_console(cap_id owner, size_2d size, const char *username, const char *name){
-	if(owner.id == 0){
-		return NULL; // cant handle this
-	}
+static struct virt_con *new_console(cap_id owner, u32 user, const console_create *cc, size_t name_length){
 	struct virt_con *me = calloc(1, sizeof(struct virt_con)); // (no lines or keys, and the cursor's at the start)
-	console *c = malloc(sizeof(console));
-	char *name_copy = malloc(strlen(name) + 1);
+	char *name = malloc(name_length + 1);
 	struct virt_con **t = realloc(vcsys->vcs, sizeof(struct virt_con *) * (vcsys->vc_count + 1));
 	if(t != NULL){
 		vcsys->vcs = t;
 	}
-	bool ok = (me != NULL && c != NULL && name_copy != NULL && t != NULL);
-	if(ok){
-		me->app = owner;
-		me->size = size;
-		me->name = strcpy(name_copy, name);
-		me->uid = vcsys->uidn;
-		ok = vc_user_add(username, me);
-	}
-	if(!ok){
+	if(me == NULL || name == NULL || t == NULL){
 		free(me);
-		free(c);
-		free(name_copy);
+		free(name);
+		return NULL;
+	}
+	memcpy(name, cc->name, name_length);
+	name[name_length] = '\0';
+	me->name = name;
+	me->app = owner;
+	me->user = user;
+	me->size = (size_2d){ cc->width, cc->height };
+	me->uid = vcsys->uidn;
+	if(!vc_user_add(user, me)){
+		free(me);
+		free(name);
 		return NULL;
 	}
 	vcsys->uidn++;
 	vcsys->vcs[vcsys->vc_count++] = me;
-	c->id = me->uid;
-	return c;
+	return me;
+}
+
+#define MAX_NAME 64 // (it's in a list on the screen)
+#define MAX_SIZE 1000
+
+bool vc_create_console(cap_id owner, const console_create *cc, size_t name_length){
+	const u32 user = cap_find_uid(owner);
+	const struct virt_con *vc = NULL;
+	if(user != 0 && name_length <= MAX_NAME && cc->width > 0 && cc->width <= MAX_SIZE && cc->height > 0 && cc->height <= MAX_SIZE){
+		vc = new_console(owner, user, cc, name_length);
+	}
+	console_create_ack cca = {
+		.header = { CONSOLE_CREATE_US, sizeof(cca) - sizeof(console_packet) },
+	};
+	if(vc != NULL){
+		printf("CONSOLE: '%s' is a new console for user %u\n", vc->name, (unsigned)user);
+		cca.id.id = vc->uid;
+		cca.width = vc->size.x;
+		cca.height = vc->size.y;
+	}else{
+		printf("CONSOLE: couldn't create a console for user %u\n", (unsigned)user);
+	}
+	return ipc_reply(owner, &cca, sizeof(cca), NULL, 0);
+}
+
+static void remove_console(struct virt_con **list, size_t *count, const struct virt_con *vc){
+	for(size_t i = 0; i < *count; i++){
+		if(list[i] == vc){
+			memmove(&list[i], &list[i + 1], sizeof(list[0]) * (*count - i - 1)); // (they stay in order)
+			(*count)--;
+			return;
+		}
+	}
+}
+
+void vc_owner_gone(cap_id owner){
+	for(size_t i = 0; i < vcsys->vc_count; ){
+		struct virt_con *vc = vcsys->vcs[i];
+		if(vc->app.id != owner.id){
+			i++;
+			continue;
+		}
+		struct user_cons *uc = user_find(vc->user);
+		if(uc != NULL){
+			remove_console(uc->vcs, &uc->vc_count, vc);
+		}
+		remove_console(vcsys->vcs, &vcsys->vc_count, vc);
+		free(vc->name);
+		free(vc);
+	}
+	cap_unpair(owner);
 }

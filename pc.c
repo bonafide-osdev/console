@@ -50,7 +50,7 @@ static void do_pass(struct phys_con *pc){
 }
 
 // Ask auth if it's really them
-static bool authenticate(const struct phys_con *pc){
+static bool authenticate(struct phys_con *pc){
 	const size_t size = sizeof(auth_packet) + sizeof(user_auth_t);
 	auth_packet *ap = calloc(1, size);
 	if(ap == NULL){
@@ -63,6 +63,7 @@ static bool authenticate(const struct phys_con *pc){
 	memcpy(aau->name, pc->username, sizeof(aau->name));
 	memcpy(aau->secret, pc->password, sizeof(aau->secret));
 	bool success = ipc_send(auth_get_cap(), ap, size, NULL, 0) == size && ap->type == AUTH_AUTH_USER && aau->success;
+	pc->user = success ? aau->uid : 0;
 	memset(ap, 0, size);
 	free(ap);
 	return success;
@@ -74,7 +75,7 @@ static bool authenticate(const struct phys_con *pc){
 #define KEY_F3 0x82
 
 static void do_menu(const struct phys_con *pc){
-	const struct user_cons *uc = user_find(pc->username);
+	const struct user_cons *uc = user_find(pc->user);
 	if(uc == NULL){
 		return;
 	}
@@ -102,7 +103,8 @@ static void start_app(struct phys_con *pc){
 
 static void do_logout(size_t id){
 	struct phys_con *pc = vcsys->pcs[id];
-	pc_user_del(pc->username, pc);
+	pc_user_del(pc->user, pc);
+	pc->user = 0;
 	printf("CONSOLE: '%s' has logged out\n", pc->username);
 	print(pc, "Goodbye ");
 	print(pc, pc->username);
@@ -117,7 +119,7 @@ static void login(size_t id){
 	memset(pc->password, 0, sizeof(pc->password));
 	pc->pass_length = 0;
 	printf("CONSOLE: auth has said '%s' about '%s'\n", success ? "yes" : "no", pc->username);
-	if(!success || !pc_user_add(pc->username, pc)){
+	if(!success || !pc_user_add(pc->user, pc)){
 		pc_do_login(id);
 		return;
 	}

@@ -12,12 +12,15 @@
 #include "console.h"
 #include "vc.h"
 
-// Any of the packets that devmgr or the drivers send
+// Any of the packets that devmgr, auth, the drivers or programs send
 union packet {
 	console_packet header; // (devmgr's is the same)
 	devmgr_find_class found;
 	console_ident ident;
 	console_keypress key;
+	console_create create;
+	auth_packet auth;
+	u8 space[4096];
 };
 
 // We use every driver for these
@@ -40,6 +43,14 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 			got_driver(&p->found, cap);
 			return;
 		}
+	}else if(from.id == auth_get_cap().id){
+		if(p->auth.type == AUTH_SERVICE_CAP && size == sizeof(auth_packet) + sizeof(auth_service_cap)){
+			auth_service_cap asc;
+			memcpy(&asc, p->auth.data, sizeof(asc));
+			ok = cap_pair(asc.cap, asc.user);
+		}
+	}else if(size >= sizeof(p->create) && p->header.type == CONSOLE_CREATE_US){
+		vc_create_console(from, &p->create, size - sizeof(p->create));
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_OUTPUT){
 		ok = output_add(from, p->ident.drivid);
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_INPUT){
@@ -50,7 +61,7 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		printf("CONSOLE: not sure how to handle 0x%x (%u bytes)\n", (unsigned)p->header.type, (unsigned)size);
 	}
 	if(!ok){
-		printf("CONSOLE: couldn't add what a driver has\n");
+		printf("CONSOLE: no memory for what we were told\n");
 	}
 }
 
@@ -68,6 +79,12 @@ int main(void){
 		printf("CONSOLE: could not start, there's no devmgr\n");
 		return 1;
 	}
+	auth_service_cap client;
+	while(auth_kept_client(&client)){ // (some programs can be quicker than us)
+		if(!cap_pair(client.cap, client.user)){
+			printf("CONSOLE: no memory for a program\n");
+		}
+	}
 	for(size_t i = 0; i < CLASSES; i++){
 		if(!devmgr_want_class(classes[i])){
 			printf("CONSOLE: couldn't ask for %s\n", classes[i]);
@@ -75,12 +92,15 @@ int main(void){
 	}
 	printf("CONSOLE: started\n");
 	while(1){
-		union packet p;
+		static union packet p;
 		cap_id from = { CAP_ALL }, cap = { 0 };
 		size_t size = ipc_recv(&from, &p, sizeof(p), &cap, 1, true);
 		if(size >= sizeof(p.header)){
 			handle_message(from, &p, size, cap);
 		}else if(size == 0){
+			if(from.id != CAP_ALL){
+				vc_owner_gone(from);
+			}
 			yield(); // (NPM's doesn't wait)
 		}
 	}
