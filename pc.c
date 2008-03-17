@@ -30,9 +30,19 @@ bool pc_create_console(size_t input, size_t output, size_t *id){
 	return true;
 }
 
-static void print(const struct phys_con *pc, const char *text){
-	if(!output_print(pc->output, text, strlen(text))){
+void pc_print(const struct phys_con *pc, const char *text, size_t length){
+	if(!output_print(pc->output, text, length)){
 		printf("CONSOLE: couldn't print on screen %u\n", (unsigned)pc->output + 1);
+	}
+}
+
+static void print(const struct phys_con *pc, const char *text){
+	pc_print(pc, text, strlen(text));
+}
+
+static void clear(const struct phys_con *pc){
+	if(!output_cls(pc->output)){
+		printf("CONSOLE: couldn't clear screen %u\n", (unsigned)pc->output + 1);
 	}
 }
 
@@ -87,6 +97,40 @@ static void do_menu(const struct phys_con *pc){
 		print(pc, line);
 	}
 	print(pc, "Hit ctrl + [num] to access application [num]\n F1 to get back here, F2 to start a new program, F3 to logout\n");
+}
+
+// Stop looking at a virtual console
+static void leave_vc(struct phys_con *pc){
+	pc->vc = NULL;
+	pc->state = pc_menu;
+	clear(pc);
+}
+
+void pc_vc_gone(const struct virt_con *vc){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		if(pc->vc == vc){
+			leave_vc(pc);
+			do_menu(pc);
+		}
+	}
+}
+
+// Look at one. (Others can be: they all show the same, and their keys all go to it)
+static void go_to_vc(struct phys_con *pc, struct virt_con *vc){
+	pc->vc = vc;
+	pc->state = pc_vc;
+	printf("CONSOLE: '%s' is looking at '%s'\n", pc->username, vc->name);
+	clear(pc);
+	vc_show(vc, pc);
+}
+
+// ctrl and a number, in the menu
+static void number_key(struct phys_con *pc, u8 key){
+	const struct user_cons *uc = user_find(pc->user);
+	if(uc != NULL && key >= '1' && key <= '9' && (size_t)(key - '1') < uc->vc_count){
+		go_to_vc(pc, uc->vcs[key - '1']);
+	}
 }
 
 static void do_app(struct phys_con *pc){
@@ -159,13 +203,21 @@ void pc_add_input(size_t id, const console_keypress *ck){
 				text_key(pc, pc->password, &pc->pass_length, sizeof(pc->password), ck->value, '*');
 			}
 			break;
-		case pc_menu: // (there are no applications to start or go to yet)
+		case pc_vc: // (applications can't get keys yet)
+			if(ck->value != KEY_F1 && ck->value != KEY_F2 && ck->value != KEY_F3){
+				break;
+			}
+			leave_vc(pc);
+			// FALLTHROUGH
+		case pc_menu:
 			if(ck->value == KEY_F1){
 				do_menu(pc);
 			}else if(ck->value == KEY_F2){
 				do_app(pc);
 			}else if(ck->value == KEY_F3){
 				do_logout(id);
+			}else if(ck->keymasks & CONSOLE_KP_CTRL){
+				number_key(pc, ck->value);
 			}
 			break;
 		case pc_app:

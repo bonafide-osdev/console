@@ -46,6 +46,18 @@ bool output_print(size_t id, const char *text, size_t length){
 	return ok;
 }
 
+bool output_cls(size_t id){
+	if(id >= output_count){
+		return false;
+	}
+	console_draw_instruct cdi = {
+		.header = { CONSOLE_DRAW, sizeof(cdi) - sizeof(console_packet) },
+		.cdt = console_cls,
+		.fgcolor = 0xF, // (white on black)
+	};
+	return ipc_reply(outputs[id].cap, &cdi, sizeof(cdi), NULL, 0);
+}
+
 bool output_add(cap_id driver, u32 drivid){
 	struct output_device *t = realloc(outputs, sizeof(struct output_device) * (output_count + 1));
 	if(t == NULL){
