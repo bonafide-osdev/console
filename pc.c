@@ -203,8 +203,9 @@ void pc_add_input(size_t id, const console_keypress *ck){
 				text_key(pc, pc->password, &pc->pass_length, sizeof(pc->password), ck->value, '*');
 			}
 			break;
-		case pc_vc: // (applications can't get keys yet)
+		case pc_vc:
 			if(ck->value != KEY_F1 && ck->value != KEY_F2 && ck->value != KEY_F3){
+				vc_add_keypress(pc->vc, ck);
 				break;
 			}
 			leave_vc(pc);

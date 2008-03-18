@@ -12,20 +12,24 @@
 #include "console/console.h"
 
 struct keypress {
-	u16 mods; // active modifiers (ctrl,alt,caps,shift,etc)
-	u16 key; // ascii char, or scancode + 256
-	struct keypress *next;
+	u32 keymasks; // CONSOLE_KP_*
+	u8 scancode;
+	u8 value; // its char
 };
+
+#define KEYS 64 // how many can wait for the program to get them
 
 struct virt_con {
 	u64 uid; // unique id for this virtual console
 	char *text; // what's on it: size.y rows of size.x characters
-	struct keypress *keyb; // keypresses
+	struct keypress keys[KEYS]; // the ones that the program hasn't got yet
+	size_t key_first; // (they go around)
+	size_t key_count;
 	size_2d size; // size the application considers the console to be
 	size_2d cur; // where the cursor is inside the console (x is size.x once a row is full)
 	cap_id app; // which application can write to this console
 	u32 user; // whose it is
-	cap_id wait; // which of the apps is waiting for a keypress (if any)
+	bool waiting; // is the program waiting for a keypress ?
 	char *name; // the name of this vc (displayed when user is given choice of consoles)
 };
 
@@ -72,6 +76,8 @@ struct user_cons *user_find(u32 uid); // their consoles. If they haven't had any
 // create a virtual console for a program, which can be told about it. (It's its user's)
 bool vc_create_console(cap_id owner, const console_create *cc, size_t name_length);
 void vc_print(cap_id from, const console_output *co, size_t length); // a program prints on its console (vc_io.c)
+void vc_get_input(cap_id from, const console_get_input *cgi); // a program wants a key
+void vc_add_keypress(struct virt_con *vc, const console_keypress *ck); // there's a key for its program
 void vc_show(const struct virt_con *vc, const struct phys_con *pc); // print all that's on it, on this physical console
 void vc_owner_gone(cap_id owner); // a program has ended, so its consoles go too
 bool vc_user_add(u32 uid, struct virt_con *c); // this virtual console (c) is owned by the user
@@ -79,8 +85,6 @@ bool pc_user_add(u32 uid, struct phys_con *c); // this physical console (c) is c
 void pc_user_del(u32 uid, const struct phys_con *c); // and now it isn't
 // (these are still to be written)
 bool vc_cursor_move(cap_id from, console *con, size_2d to); // move the cursor on (con) to (to) as told by (from)
-s32 vc_get(cap_id from, console *con); // get the first queued keypress on console (con) as told by (from)
-size_t vc_gets(cap_id from, console *con, size_t mlen, u16 *buffer); // get the first (mlen or all if less) keypresses for the console (con) and dump them into (buffer) as told by (from)
 
 // caps.c: which user has each program that can talk to us
 bool cap_pair(cap_id cap, u32 uid); // (from auth)

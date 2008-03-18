@@ -20,6 +20,7 @@ union packet {
 	console_keypress key;
 	console_create create;
 	console_output output;
+	console_get_input get_input;
 	auth_packet auth;
 	u8 space[4096];
 };
@@ -54,6 +55,8 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		vc_create_console(from, &p->create, size - sizeof(p->create));
 	}else if(size >= sizeof(p->output) && p->header.type == CONSOLE_OUTPUT_US){
 		vc_print(from, &p->output, size - sizeof(p->output));
+	}else if(size == sizeof(p->get_input) && p->header.type == CONSOLE_GET_INPUT_US){
+		vc_get_input(from, &p->get_input);
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_OUTPUT){
 		ok = output_add(from, p->ident.drivid);
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_INPUT){

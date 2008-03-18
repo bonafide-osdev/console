@@ -4,6 +4,7 @@
 // this code is covered by the BGL (BFOS Global License)
 
 #include "string.h"
+#include "sys/os.h"
 
 #include "vc.h"
 
@@ -111,4 +112,48 @@ void vc_show(const struct virt_con *vc, const struct phys_con *pc){
 		show(&s, row(vc, vc->cur.y)[x]);
 	}
 	flush(&s);
+}
+
+// Give the program its next key. (none: it doesn't want to wait for one)
+static void answer(struct virt_con *vc, bool have_key){
+	console_input ci = {
+		.header = { CONSOLE_GET_INPUT_US, sizeof(ci) - sizeof(console_packet) },
+		.id = { vc->uid },
+		.valid = have_key,
+	};
+	if(have_key){
+		const struct keypress *k = &vc->keys[vc->key_first];
+		ci.keymasks = k->keymasks;
+		ci.scancode = k->scancode;
+		ci.value = k->value;
+		vc->key_first = (vc->key_first + 1) % KEYS;
+		vc->key_count--;
+	}
+	vc->waiting = false;
+	ipc_reply(vc->app, &ci, sizeof(ci), NULL, 0); // (if it can't, the program's gone)
+}
+
+void vc_get_input(cap_id from, const console_get_input *cgi){
+	struct virt_con *vc = find_vc(from, cgi->id);
+	if(vc == NULL){ // (it isn't theirs)
+		const console_input ci = {
+			.header = { CONSOLE_GET_INPUT_US, sizeof(ci) - sizeof(console_packet) },
+			.id = cgi->id,
+		};
+		ipc_reply(from, (void *)&ci, sizeof(ci), NULL, 0);
+	}else if(vc->key_count > 0 || cgi->poll || vc->waiting){
+		answer(vc, vc->key_count > 0);
+	}else{
+		vc->waiting = true;
+	}
+}
+
+void vc_add_keypress(struct virt_con *vc, const console_keypress *ck){
+	if(vc->key_count == KEYS){
+		return; // (the program isn't getting them)
+	}
+	vc->keys[(vc->key_first + vc->key_count++) % KEYS] = (struct keypress){ ck->keymasks, ck->scancode, ck->value };
+	if(vc->waiting){
+		answer(vc, true);
+	}
 }
