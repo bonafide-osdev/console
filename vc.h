@@ -27,6 +27,7 @@ struct virt_con {
 	size_t key_count;
 	size_2d size; // size the application considers the console to be
 	size_2d cur; // where the cursor is inside the console (x is size.x once a row is full)
+	bool drawn; // has it been printed on at a place ? (its rows are then the screen's too)
 	cap_id app; // which application can write to this console
 	u32 user; // whose it is
 	bool waiting; // is the program waiting for a keypress ?
@@ -78,7 +79,7 @@ bool vc_create_console(cap_id owner, const console_create *cc, size_t name_lengt
 void vc_print(cap_id from, const console_output *co, size_t length); // a program prints on its console (vc_io.c)
 void vc_get_input(cap_id from, const console_get_input *cgi); // a program wants a key
 void vc_add_keypress(struct virt_con *vc, const console_keypress *ck); // there's a key for its program
-void vc_show(const struct virt_con *vc, const struct phys_con *pc); // print all that's on it, on this physical console
+void vc_show(const struct virt_con *vc, const struct phys_con *pc); // print all that's on it, on this physical console (which is clear)
 void vc_owner_gone(cap_id owner); // a program has ended, so its consoles go too
 bool vc_user_add(u32 uid, struct virt_con *c); // this virtual console (c) is owned by the user
 bool pc_user_add(u32 uid, struct phys_con *c); // this physical console (c) is controlled by the user
@@ -95,6 +96,8 @@ void cap_unpair(cap_id cap);
 bool pc_create_console(size_t input, size_t output, size_t *id); // add a new physical console to the system
 void pc_do_login(size_t id); // prompt for login on the console
 void pc_print(const struct phys_con *pc, const char *text, size_t length);
+void pc_draw(const struct phys_con *pc, size_t x, size_t y, const char *text, size_t length);
+void pc_clear(const struct phys_con *pc);
 void pc_vc_gone(const struct virt_con *vc); // this is about to go, so the physical consoles that look at it can't
 void pc_add_input(size_t id, const console_keypress *ck); // a key was pressed on this physical console
 

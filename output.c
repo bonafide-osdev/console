@@ -58,6 +58,28 @@ bool output_cls(size_t id){
 	return ipc_reply(outputs[id].cap, &cdi, sizeof(cdi), NULL, 0);
 }
 
+bool output_draw(size_t id, size_t x, size_t y, const char *text, size_t length){
+	if(id >= output_count){
+		return false;
+	}
+	console_draw_instruct *cdi = malloc(sizeof(console_draw_instruct) + length);
+	if(cdi == NULL){
+		return false;
+	}
+	*cdi = (console_draw_instruct){
+		.header = { CONSOLE_DRAW, sizeof(console_draw_instruct) - sizeof(console_packet) + length },
+		.cdt = console_text,
+		.x = x,
+		.y = y,
+		.fgcolor = 0xF, // (white on black)
+		.len = length,
+	};
+	memcpy(cdi->data, text, length);
+	bool ok = ipc_reply(outputs[id].cap, cdi, sizeof(console_draw_instruct) + length, NULL, 0);
+	free(cdi);
+	return ok;
+}
+
 bool output_add(cap_id driver, u32 drivid){
 	struct output_device *t = realloc(outputs, sizeof(struct output_device) * (output_count + 1));
 	if(t == NULL){

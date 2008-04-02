@@ -28,5 +28,6 @@ bool output_pair(size_t input, size_t output, size_t *pc);
 // Print on a screen
 bool output_print(size_t id, const char *text, size_t length);
 bool output_cls(size_t id);
+bool output_draw(size_t id, size_t x, size_t y, const char *text, size_t length);
 
 #endif

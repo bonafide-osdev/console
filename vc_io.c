@@ -12,13 +12,16 @@ static char *row(const struct virt_con *vc, size_t y){
 	return vc->text + y * vc->size.x;
 }
 
-static void next_line(struct virt_con *vc){
+// true: all of the rows have moved up
+static bool next_line(struct virt_con *vc){
 	vc->cur.x = 0;
-	if(++vc->cur.y == vc->size.y){ // the first row goes
-		memmove(row(vc, 0), row(vc, 1), vc->size.x * (vc->size.y - 1));
-		memset(row(vc, vc->size.y - 1), ' ', vc->size.x);
-		vc->cur.y--;
+	if(++vc->cur.y < vc->size.y){
+		return false;
 	}
+	memmove(row(vc, 0), row(vc, 1), vc->size.x * (vc->size.y - 1)); // the first one goes
+	memset(row(vc, vc->size.y - 1), ' ', vc->size.x);
+	vc->cur.y--;
+	return true;
 }
 
 // What's to be printed on the physical consoles that look at a virtual one
@@ -46,23 +49,26 @@ static void show(struct shown *s, char c){
 	s->text[s->length++] = c;
 }
 
-// Print a character. (Lines end where the virtual console's do, as the screen can be wider)
-static void put(struct virt_con *vc, struct shown *s, char c){
+// Print a character. true: all of the rows have moved up. (Lines end where the virtual
+// console's do, as the screen can be wider)
+static bool put(struct virt_con *vc, struct shown *s, char c){
+	bool moved = false;
 	if(c == '\n'){
-		next_line(vc);
+		moved = next_line(vc);
 	}else if(c == '\b'){
 		if(vc->cur.x == 0){
-			return;
+			return false;
 		}
 		row(vc, vc->cur.y)[--vc->cur.x] = ' ';
 	}else{
 		if(vc->cur.x == vc->size.x){
-			next_line(vc);
+			moved = next_line(vc);
 			show(s, '\n');
 		}
 		row(vc, vc->cur.y)[vc->cur.x++] = c;
 	}
 	show(s, c);
+	return moved;
 }
 
 static struct virt_con *find_vc(cap_id from, console id){
@@ -75,34 +81,102 @@ static struct virt_con *find_vc(cap_id from, console id){
 	return NULL;
 }
 
+// Do it all again, on every physical console that looks at this
+static void redraw(const struct virt_con *vc){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		const struct phys_con *pc = vcsys->pcs[i];
+		if(pc->vc == vc){
+			pc_clear(pc);
+			vc_show(vc, pc);
+		}
+	}
+}
+
+static bool printable(char c){
+	return c >= ' ' && c <= '~';
+}
+
 #define TAB 8
 
-void vc_print(cap_id from, const console_output *co, size_t length){
-	struct virt_con *vc = find_vc(from, co->id);
-	if(vc == NULL || co->mode != console_output_stream){ // (blocks can't be printed yet)
-		return;
-	}
+// Print after what's already there
+static void print_stream(struct virt_con *vc, const char *data, size_t length){
 	struct shown s = { .vc = vc };
+	bool moved = false;
 	for(size_t i = 0; i < length; i++){
-		const char c = co->data[i];
+		const char c = data[i];
 		if(c == '\t'){
 			do{
-				put(vc, &s, ' ');
+				moved |= put(vc, &s, ' ');
 			}while(vc->cur.x % TAB != 0 && vc->cur.x < vc->size.x);
-		}else if(c == '\n' || c == '\b' || (c >= ' ' && c <= '~')){
-			put(vc, &s, c);
+		}else if(c == '\n' || c == '\b' || printable(c)){
+			moved |= put(vc, &s, c);
 		}
 	}
 	flush(&s);
+	if(moved && vc->drawn){ // (the screen can have more rows, so what's drawn isn't where it should be)
+		redraw(vc);
+	}
+}
+
+// Draw some of a row
+static void draw(const struct virt_con *vc, const struct phys_con *pc, size_t x, size_t y, size_t length){
+	if(length > 0){
+		pc_draw(pc, x, y, row(vc, y) + x, length);
+	}
+}
+
+// Print at a place
+static void print_block(struct virt_con *vc, size_t x, size_t y, const char *data, size_t length){
+	const bool first = !vc->drawn;
+	vc->drawn = true;
+	if(x >= vc->size.x){
+		return;
+	}
+	for(size_t i = 0; i < length && y < vc->size.y; y++, x = 0){
+		const size_t start = x;
+		while(i < length && x < vc->size.x && data[i] != '\n'){
+			row(vc, y)[x++] = printable(data[i]) ? data[i] : ' ';
+			i++;
+		}
+		if(i < length && data[i] == '\n'){
+			i++;
+		}
+		for(size_t p = 0; p < vcsys->pc_count && !first; p++){
+			if(vcsys->pcs[p]->vc == vc){
+				draw(vc, vcsys->pcs[p], start, y, x - start);
+			}
+		}
+	}
+	if(first){
+		redraw(vc);
+	}
+}
+
+void vc_print(cap_id from, const console_output *co, size_t length){
+	struct virt_con *vc = find_vc(from, co->id);
+	if(vc == NULL){
+		return;
+	}
+	if(co->mode == console_output_stream){
+		print_stream(vc, co->data, length);
+	}else if(co->mode == console_output_block){
+		print_block(vc, co->x, co->y, co->data, length);
+	}
+}
+
+// How much of a row there is, without the spaces at the end
+static size_t row_length(const struct virt_con *vc, size_t y){
+	size_t length = vc->size.x;
+	while(length > 0 && row(vc, y)[length - 1] == ' '){
+		length--;
+	}
+	return length;
 }
 
 void vc_show(const struct virt_con *vc, const struct phys_con *pc){
 	struct shown s = { .vc = vc, .pc = pc };
 	for(size_t y = 0; y < vc->cur.y; y++){
-		size_t length = vc->size.x;
-		while(length > 0 && row(vc, y)[length - 1] == ' '){
-			length--;
-		}
+		const size_t length = row_length(vc, y);
 		for(size_t x = 0; x < length; x++){
 			show(&s, row(vc, y)[x]);
 		}
@@ -112,6 +186,12 @@ void vc_show(const struct virt_con *vc, const struct phys_con *pc){
 		show(&s, row(vc, vc->cur.y)[x]);
 	}
 	flush(&s);
+	// What's after the cursor was drawn: printing it would move the cursor
+	for(size_t y = vc->cur.y; y < vc->size.y; y++){
+		const size_t start = (y == vc->cur.y) ? vc->cur.x : 0;
+		const size_t length = row_length(vc, y);
+		draw(vc, pc, start, y, (length > start) ? length - start : 0);
+	}
 }
 
 // Give the program its next key. (none: it doesn't want to wait for one)

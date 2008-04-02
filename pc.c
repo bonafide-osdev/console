@@ -40,7 +40,13 @@ static void print(const struct phys_con *pc, const char *text){
 	pc_print(pc, text, strlen(text));
 }
 
-static void clear(const struct phys_con *pc){
+void pc_draw(const struct phys_con *pc, size_t x, size_t y, const char *text, size_t length){
+	if(!output_draw(pc->output, x, y, text, length)){
+		printf("CONSOLE: couldn't draw on screen %u\n", (unsigned)pc->output + 1);
+	}
+}
+
+void pc_clear(const struct phys_con *pc){
 	if(!output_cls(pc->output)){
 		printf("CONSOLE: couldn't clear screen %u\n", (unsigned)pc->output + 1);
 	}
@@ -103,7 +109,7 @@ static void do_menu(const struct phys_con *pc){
 static void leave_vc(struct phys_con *pc){
 	pc->vc = NULL;
 	pc->state = pc_menu;
-	clear(pc);
+	pc_clear(pc);
 }
 
 void pc_vc_gone(const struct virt_con *vc){
@@ -121,7 +127,7 @@ static void go_to_vc(struct phys_con *pc, struct virt_con *vc){
 	pc->vc = vc;
 	pc->state = pc_vc;
 	printf("CONSOLE: '%s' is looking at '%s'\n", pc->username, vc->name);
-	clear(pc);
+	pc_clear(pc);
 	vc_show(vc, pc);
 }
 
