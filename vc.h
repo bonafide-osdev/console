@@ -80,6 +80,8 @@ void vc_print(cap_id from, const console_output *co, size_t length); // a progra
 void vc_get_input(cap_id from, const console_get_input *cgi); // a program wants a key
 void vc_add_keypress(struct virt_con *vc, const console_keypress *ck); // there's a key for its program
 void vc_show(const struct virt_con *vc, const struct phys_con *pc); // print all that's on it, on this physical console (which is clear)
+struct virt_con *vc_find(cap_id from, console id); // NULL: they don't have one with that id
+void vc_destroy(cap_id from, console id); // a program doesn't want its console any more
 void vc_owner_gone(cap_id owner); // a program has ended, so its consoles go too
 bool vc_user_add(u32 uid, struct virt_con *c); // this virtual console (c) is owned by the user
 bool pc_user_add(u32 uid, struct phys_con *c); // this physical console (c) is controlled by the user

@@ -88,22 +88,43 @@ static void remove_console(struct virt_con **list, size_t *count, const struct v
 	}
 }
 
+struct virt_con *vc_find(cap_id from, console id){
+	for(size_t i = 0; i < vcsys->vc_count; i++){
+		struct virt_con *vc = vcsys->vcs[i];
+		if(vc->uid == id.id && vc->app.id == from.id){ // (only its own program can use it)
+			return vc;
+		}
+	}
+	return NULL;
+}
+
+static void destroy(struct virt_con *vc){
+	struct user_cons *uc = user_find(vc->user);
+	if(uc != NULL){
+		remove_console(uc->vcs, &uc->vc_count, vc);
+	}
+	remove_console(vcsys->vcs, &vcsys->vc_count, vc);
+	pc_vc_gone(vc);
+	printf("CONSOLE: '%s' of user %u is gone\n", vc->name, (unsigned)vc->user);
+	free(vc->name);
+	free(vc->text);
+	free(vc);
+}
+
+void vc_destroy(cap_id from, console id){
+	struct virt_con *vc = vc_find(from, id);
+	if(vc != NULL){
+		destroy(vc);
+	}
+}
+
 void vc_owner_gone(cap_id owner){
 	for(size_t i = 0; i < vcsys->vc_count; ){
-		struct virt_con *vc = vcsys->vcs[i];
-		if(vc->app.id != owner.id){
+		if(vcsys->vcs[i]->app.id == owner.id){
+			destroy(vcsys->vcs[i]); // (the next one is here now)
+		}else{
 			i++;
-			continue;
 		}
-		struct user_cons *uc = user_find(vc->user);
-		if(uc != NULL){
-			remove_console(uc->vcs, &uc->vc_count, vc);
-		}
-		remove_console(vcsys->vcs, &vcsys->vc_count, vc);
-		pc_vc_gone(vc);
-		free(vc->name);
-		free(vc->text);
-		free(vc);
 	}
 	cap_unpair(owner);
 }

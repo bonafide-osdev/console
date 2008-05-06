@@ -71,16 +71,6 @@ static bool put(struct virt_con *vc, struct shown *s, char c){
 	return moved;
 }
 
-static struct virt_con *find_vc(cap_id from, console id){
-	for(size_t i = 0; i < vcsys->vc_count; i++){
-		struct virt_con *vc = vcsys->vcs[i];
-		if(vc->uid == id.id && vc->app.id == from.id){ // (only its own program can use it)
-			return vc;
-		}
-	}
-	return NULL;
-}
-
 // Do it all again, on every physical console that looks at this
 static void redraw(const struct virt_con *vc){
 	for(size_t i = 0; i < vcsys->pc_count; i++){
@@ -153,7 +143,7 @@ static void print_block(struct virt_con *vc, size_t x, size_t y, const char *dat
 }
 
 void vc_print(cap_id from, const console_output *co, size_t length){
-	struct virt_con *vc = find_vc(from, co->id);
+	struct virt_con *vc = vc_find(from, co->id);
 	if(vc == NULL){
 		return;
 	}
@@ -214,7 +204,7 @@ static void answer(struct virt_con *vc, bool have_key){
 }
 
 void vc_get_input(cap_id from, const console_get_input *cgi){
-	struct virt_con *vc = find_vc(from, cgi->id);
+	struct virt_con *vc = vc_find(from, cgi->id);
 	if(vc == NULL){ // (it isn't theirs)
 		const console_input ci = {
 			.header = { CONSOLE_GET_INPUT_US, sizeof(ci) - sizeof(console_packet) },
