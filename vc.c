@@ -20,7 +20,7 @@ bool vcs_init(void){
 	return true;
 }
 
-console *vc_create_console(cap_id owner, size_2d size, user_t user, const char *name){
+console *vc_create_console(cap_id owner, size_2d size, const char *username, const char *name){
 	if(owner.id == 0){
 		return NULL; // cant handle this
 	}
@@ -37,7 +37,7 @@ console *vc_create_console(cap_id owner, size_2d size, user_t user, const char *
 		me->size = size;
 		me->name = strcpy(name_copy, name);
 		me->uid = vcsys->uidn;
-		ok = vc_user_add(user, me);
+		ok = vc_user_add(username, me);
 	}
 	if(!ok){
 		free(me);
@@ -49,54 +49,4 @@ console *vc_create_console(cap_id owner, size_2d size, user_t user, const char *
 	vcsys->vcs[vcsys->vc_count++] = me;
 	c->id = me->uid;
 	return c;
-}
-
-// Find a user's consoles. If they haven't had any, they're added
-static struct user_cons *find_user(user_t u){
-	for(size_t i = 0; i < vcsys->uc_count; i++){
-		if(auth_user_compare(vcsys->ucs[i]->user, u)){
-			return vcsys->ucs[i];
-		}
-	}
-	struct user_cons *uc = malloc(sizeof(struct user_cons));
-	struct user_cons **t = realloc(vcsys->ucs, sizeof(struct user_cons *) * (vcsys->uc_count + 1));
-	if(t != NULL){
-		vcsys->ucs = t;
-	}
-	if(uc == NULL || t == NULL){
-		free(uc);
-		return NULL;
-	}
-	memset(uc, 0, sizeof(struct user_cons));
-	uc->user = u;
-	vcsys->ucs[vcsys->uc_count++] = uc;
-	return uc;
-}
-
-bool vc_user_add(user_t u, struct virt_con *c){
-	struct user_cons *uc = find_user(u);
-	if(uc == NULL){
-		return false;
-	}
-	struct virt_con **t = realloc(uc->vcs, sizeof(struct virt_con *) * (uc->vc_count + 1));
-	if(t == NULL){
-		return false;
-	}
-	uc->vcs = t;
-	uc->vcs[uc->vc_count++] = c;
-	return true;
-}
-
-bool pc_user_add(user_t u, struct phys_con *c){
-	struct user_cons *uc = find_user(u);
-	if(uc == NULL){
-		return false;
-	}
-	struct phys_con **t = realloc(uc->pcs, sizeof(struct phys_con *) * (uc->pc_count + 1));
-	if(t == NULL){
-		return false;
-	}
-	uc->pcs = t;
-	uc->pcs[uc->pc_count++] = c;
-	return true;
 }

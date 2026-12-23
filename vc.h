@@ -34,15 +34,22 @@ struct virt_con {
 	char *name; // the name of this vc (displayed when user is given choice of consoles)
 };
 
+typedef enum { pc_login_user, pc_login_pass, pc_menu } pc_state;
+
 struct phys_con {
-	cap_id IO; // which IPC pipe does the data go via ?
-	u32 id; // drivers id for us
+	pc_state state; // what are keys for ?
+	char username[32]; // who they say they are (ended by a 0, as auth wants)
+	char password[64]; // (all 0s as soon as possible)
+	size_t user_length;
+	size_t pass_length;
+	size_t input; // which keyboard is it ? (ids from console.h)
+	size_t output; // and which screen ?
 	size_2d size; // how big is this console really ?
 	struct virt_con *vc; // which virtual console is currently connected to this device ?
 };
 
 struct user_cons {
-	user_t user; // which user is this ?
+	char *username; // which user is this ?
 	struct virt_con **vcs; // which virtual consoles do they own ?
 	struct phys_con **pcs; // which physical consoles are they logged into ?
 	size_t vc_count; // how many virtual consoles are there ?
@@ -62,10 +69,12 @@ struct vcs_sys {
 extern struct vcs_sys *vcsys;
 
 bool vcs_init(void);
+struct user_cons *user_find(const char *username); // their consoles. If they haven't had any, they're added
 // application (virtual console) side
-console *vc_create_console(cap_id owner, size_2d size, user_t user, const char *name); // create a virtual console for a user
-bool vc_user_add(user_t u, struct virt_con *c); // this virtual console (c) is owned by the user (u)
-bool pc_user_add(user_t u, struct phys_con *c); // this physical console (c) is controlled by the user (u)
+console *vc_create_console(cap_id owner, size_2d size, const char *username, const char *name); // create a virtual console for a user
+bool vc_user_add(const char *username, struct virt_con *c); // this virtual console (c) is owned by the user
+bool pc_user_add(const char *username, struct phys_con *c); // this physical console (c) is controlled by the user
+void pc_user_del(const char *username, const struct phys_con *c); // and now it isn't
 // (these are still to be written)
 bool vc_print(cap_id from, console *con, size_t len, char *data); // print (data of length len) to console (con) from cap (from)
 bool vc_cursor_move(cap_id from, console *con, size_2d to); // move the cursor on (con) to (to) as told by (from)
@@ -73,6 +82,8 @@ s32 vc_get(cap_id from, console *con); // get the first queued keypress on conso
 size_t vc_gets(cap_id from, console *con, size_t mlen, u16 *buffer); // get the first (mlen or all if less) keypresses for the console (con) and dump them into (buffer) as told by (from)
 
 // device (physical console) side
-bool pc_create_console(cap_id driver, size_2d size, u32 id); // add a new physical console to the system
+bool pc_create_console(size_t input, size_t output, size_t *id); // add a new physical console to the system
+void pc_do_login(size_t id); // prompt for login on the console
+void pc_add_input(size_t id, const console_keypress *ck); // a key was pressed on this physical console
 
 #endif
