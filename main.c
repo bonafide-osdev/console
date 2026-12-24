@@ -23,6 +23,7 @@ union packet {
 	console_get_input get_input;
 	console_destroy destroy;
 	auth_packet auth;
+	loader_start start;
 	u8 space[4096];
 };
 
@@ -51,6 +52,11 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 			auth_service_cap asc;
 			memcpy(&asc, p->auth.data, sizeof(asc));
 			ok = cap_pair(asc.cap, asc.user);
+		}
+	}else if(from.id == program_loader().id){
+		if(size == sizeof(p->start) && p->start.type == LOADER_START){
+			p->start.name[sizeof(p->start.name) - 1] = '\0';
+			pc_app_started(&p->start);
 		}
 	}else if(size >= sizeof(p->create) && p->header.type == CONSOLE_CREATE_US){
 		vc_create_console(from, &p->create, size - sizeof(p->create));

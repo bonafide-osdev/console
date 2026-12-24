@@ -143,6 +143,17 @@ void pc_vc_new(struct virt_con *vc){
 	}
 }
 
+void pc_app_started(const loader_start *ls){
+	printf("CONSOLE: '%s' %s for user %u\n", ls->name, ls->ok ? "has started" : "couldn't be started", (unsigned)ls->user);
+	for(size_t i = 0; i < vcsys->pc_count && !ls->ok; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		if(pc->starting && pc->user == ls->user && strcmp(pc->app, ls->name) == 0){
+			pc->starting = false;
+			print(pc, "Sorry, that can't be started\n");
+		}
+	}
+}
+
 // ctrl and a number, in the menu
 static void number_key(struct phys_con *pc, u8 key){
 	const struct user_cons *uc = user_find(pc->user);
@@ -152,7 +163,7 @@ static void number_key(struct phys_con *pc, u8 key){
 }
 
 static void do_app(struct phys_con *pc){
-	print(pc, "\nWhich program to start ? ( such as crash )\n");
+	print(pc, "\nWhich program to start ? ( crash, or a file: /dir/program.bin )\n");
 	memset(pc->app, 0, sizeof(pc->app));
 	pc->app_length = 0;
 	pc->state = pc_app;
@@ -160,8 +171,7 @@ static void do_app(struct phys_con *pc){
 
 static void start_app(struct phys_con *pc){
 	pc->state = pc_menu;
-	pc->starting = (pc->app_length > 0) && program_start(pc->app, pc->user);
-	printf("CONSOLE: '%s' %s '%s'\n", pc->username, pc->starting ? "has started" : "couldn't start", pc->app);
+	pc->starting = (pc->app_length > 0) && program_ask(pc->app, pc->user);
 	print(pc, pc->starting ? "\nIt's starting\n" : "\nSorry, that can't be started\n");
 }
 
