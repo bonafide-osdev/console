@@ -86,10 +86,9 @@ static bool authenticate(struct phys_con *pc){
 	return success;
 }
 
-// (these are the same for all of our keyboards)
-#define KEY_F1 0x80
-#define KEY_F2 0x81
-#define KEY_F3 0x82
+#define KEY_F1 CONSOLE_KEY_F1
+#define KEY_F2 (CONSOLE_KEY_F1 + 1)
+#define KEY_F3 (CONSOLE_KEY_F1 + 2)
 
 static void do_menu(const struct phys_con *pc){
 	const struct user_cons *uc = user_find(pc->user);
