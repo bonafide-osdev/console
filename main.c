@@ -121,6 +121,7 @@ int main(void){
 		}else if(size == 0){
 			if(from.id != CAP_ALL){
 				vc_owner_gone(from);
+				cap_destroy(from); // (its cap is ours to free)
 			}
 			yield(); // (NPM's doesn't wait)
 		}
