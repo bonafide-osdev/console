@@ -60,7 +60,7 @@ static struct virt_con *new_console(cap_id owner, u32 user, const console_create
 
 bool vc_create_console(cap_id owner, const console_create *cc, size_t name_length){
 	const u32 user = cap_find_uid(owner);
-	const struct virt_con *vc = NULL;
+	struct virt_con *vc = NULL;
 	if(user != 0 && name_length <= MAX_NAME && cc->width > 0 && cc->width <= MAX_SIZE && cc->height > 0 && cc->height <= MAX_SIZE){
 		vc = new_console(owner, user, cc, name_length);
 	}
@@ -75,7 +75,11 @@ bool vc_create_console(cap_id owner, const console_create *cc, size_t name_lengt
 	}else{
 		printf("CONSOLE: couldn't create a console for user %u\n", (unsigned)user);
 	}
-	return ipc_reply(owner, &cca, sizeof(cca), NULL, 0);
+	bool ok = ipc_reply(owner, &cca, sizeof(cca), NULL, 0);
+	if(ok && vc != NULL){
+		pc_vc_new(vc);
+	}
+	return ok;
 }
 
 static void remove_console(struct virt_con **list, size_t *count, const struct virt_con *vc){

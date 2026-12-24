@@ -45,6 +45,7 @@ struct phys_con {
 	size_t pass_length;
 	char app[256]; // which application to start
 	size_t app_length;
+	bool starting; // has it started one, whose console it should go to ?
 	size_t input; // which keyboard is it ? (ids from console.h)
 	size_t output; // and which screen ?
 	size_2d size; // how big is this console really ?
@@ -100,6 +101,7 @@ void pc_do_login(size_t id); // prompt for login on the console
 void pc_print(const struct phys_con *pc, const char *text, size_t length);
 void pc_draw(const struct phys_con *pc, size_t x, size_t y, const char *text, size_t length);
 void pc_clear(const struct phys_con *pc);
+void pc_vc_new(struct virt_con *vc); // a program has made this, so whoever started it can see it
 void pc_vc_gone(const struct virt_con *vc); // this is about to go, so the physical consoles that look at it can't
 void pc_add_input(size_t id, const console_keypress *ck); // a key was pressed on this physical console
 

@@ -9,6 +9,7 @@
 #include "sys/os.h"
 #include "extra/diag.h"
 #include "auth/auth.h"
+#include "loader/start.h"
 
 #include "console.h"
 #include "vc.h"
@@ -131,6 +132,17 @@ static void go_to_vc(struct phys_con *pc, struct virt_con *vc){
 	vc_show(vc, pc);
 }
 
+void pc_vc_new(struct virt_con *vc){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		if(pc->starting && pc->state == pc_menu && pc->user == vc->user){
+			pc->starting = false;
+			go_to_vc(pc, vc);
+			return;
+		}
+	}
+}
+
 // ctrl and a number, in the menu
 static void number_key(struct phys_con *pc, u8 key){
 	const struct user_cons *uc = user_find(pc->user);
@@ -140,15 +152,17 @@ static void number_key(struct phys_con *pc, u8 key){
 }
 
 static void do_app(struct phys_con *pc){
-	print(pc, "\nWhich program to start ? ( :mp:/path/to/app )\n");
+	print(pc, "\nWhich program to start ? ( such as crash )\n");
 	memset(pc->app, 0, sizeof(pc->app));
 	pc->app_length = 0;
 	pc->state = pc_app;
 }
 
 static void start_app(struct phys_con *pc){
-	print(pc, "\nSorry cannot start applications yet\n");
 	pc->state = pc_menu;
+	pc->starting = (pc->app_length > 0) && program_start(pc->app, pc->user);
+	printf("CONSOLE: '%s' %s '%s'\n", pc->username, pc->starting ? "has started" : "couldn't start", pc->app);
+	print(pc, pc->starting ? "\nIt's starting\n" : "\nSorry, that can't be started\n");
 }
 
 static void do_logout(size_t id){
@@ -217,6 +231,7 @@ void pc_add_input(size_t id, const console_keypress *ck){
 			leave_vc(pc);
 			// FALLTHROUGH
 		case pc_menu:
+			pc->starting = false; // (they want something else)
 			if(ck->value == KEY_F1){
 				do_menu(pc);
 			}else if(ck->value == KEY_F2){

@@ -74,6 +74,16 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 	}
 }
 
+// Programs that auth told us about while we waited for something else from it
+static void pair_kept(void){
+	auth_service_cap client;
+	while(auth_kept_client(&client)){
+		if(!cap_pair(client.cap, client.user)){
+			printf("CONSOLE: no memory for a program\n");
+		}
+	}
+}
+
 int main(void){
 	set_description("console");
 	if(!vcs_init()){
@@ -88,12 +98,7 @@ int main(void){
 		printf("CONSOLE: could not start, there's no devmgr\n");
 		return 1;
 	}
-	auth_service_cap client;
-	while(auth_kept_client(&client)){ // (some programs can be quicker than us)
-		if(!cap_pair(client.cap, client.user)){
-			printf("CONSOLE: no memory for a program\n");
-		}
-	}
+	pair_kept();
 	for(size_t i = 0; i < CLASSES; i++){
 		if(!devmgr_want_class(classes[i])){
 			printf("CONSOLE: couldn't ask for %s\n", classes[i]);
@@ -106,6 +111,7 @@ int main(void){
 		size_t size = ipc_recv(&from, &p, sizeof(p), &cap, 1, true);
 		if(size >= sizeof(p.header)){
 			handle_message(from, &p, size, cap);
+			pair_kept();
 		}else if(size == 0){
 			if(from.id != CAP_ALL){
 				vc_owner_gone(from);
