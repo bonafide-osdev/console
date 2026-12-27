@@ -138,10 +138,15 @@ bool output_add(cap_id driver, u32 drivid){
 }
 
 bool output_can_pair(size_t id){
-	return id < output_count && !outputs[id].connected;
+	return id < output_count;
 }
 
 bool output_pair(size_t input, size_t output, size_t *pc){
+	if(output_can_pair(output) && outputs[output].connected){
+		*pc = outputs[output].pc; // (it's another keyboard for that)
+		printf("CONSOLE: keyboard %u is for screen %u too\n", (unsigned)input + 1, (unsigned)output + 1);
+		return true;
+	}
 	if(!output_can_pair(output) || !pc_create_console(input, output, pc)){
 		return false;
 	}
