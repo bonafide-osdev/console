@@ -99,6 +99,7 @@ void cap_unpair(cap_id cap);
 // device (physical console) side
 bool pc_create_console(size_t input, size_t output, size_t *id); // add a new physical console to the system
 void pc_do_login(size_t id); // prompt for login on the console
+void pc_redraw(size_t id); // its screen was cleared
 void pc_print(const struct phys_con *pc, const char *text, size_t length);
 void pc_draw(const struct phys_con *pc, size_t x, size_t y, const char *text, size_t length);
 void pc_clear(const struct phys_con *pc);

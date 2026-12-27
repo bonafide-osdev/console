@@ -7,12 +7,14 @@
 #include "string.h"
 #include "sys/os.h"
 #include "extra/diag.h"
+#include "devmgr/devmgr.h"
 
 #include "console.h"
 #include "vc.h"
 
 struct output_device {
-	cap_id cap; // its driver
+	cap_id cap; // its driver (CAP_ALL: that has ended)
+	u32 driver_id; // devmgr's id for that
 	u32 drivid; // the driver's id for it
 	bool connected; // is it part of a physical console yet ?
 	size_t pc; // which one
@@ -34,6 +36,9 @@ bool output_print(size_t id, const char *text, size_t length){
 	if(id >= output_count){
 		return false;
 	}
+	if(outputs[id].cap.id == CAP_ALL){
+		return true; // (it's drawn again if the driver's back)
+	}
 	console_append_mesg *ca = malloc(sizeof(console_append_mesg) + length);
 	if(ca == NULL){
 		return false;
@@ -50,6 +55,9 @@ bool output_cls(size_t id){
 	if(id >= output_count){
 		return false;
 	}
+	if(outputs[id].cap.id == CAP_ALL){
+		return true; // (it's drawn again if the driver's back)
+	}
 	console_draw_instruct cdi = {
 		.header = { CONSOLE_DRAW, sizeof(cdi) - sizeof(console_packet) },
 		.cdt = console_cls,
@@ -61,6 +69,9 @@ bool output_cls(size_t id){
 bool output_draw(size_t id, size_t x, size_t y, const char *text, size_t length){
 	if(id >= output_count){
 		return false;
+	}
+	if(outputs[id].cap.id == CAP_ALL){
+		return true; // (it's drawn again if the driver's back)
 	}
 	console_draw_instruct *cdi = malloc(sizeof(console_draw_instruct) + length);
 	if(cdi == NULL){
@@ -80,29 +91,50 @@ bool output_draw(size_t id, size_t x, size_t y, const char *text, size_t length)
 	return ok;
 }
 
-bool output_add(cap_id driver, u32 drivid){
-	struct output_device *t = realloc(outputs, sizeof(struct output_device) * (output_count + 1));
-	if(t == NULL){
-		return false;
+void output_driver_gone(cap_id driver){
+	for(size_t i = 0; i < output_count; i++){
+		if(outputs[i].cap.id == driver.id){
+			outputs[i].cap.id = CAP_ALL;
+		}
 	}
-	outputs = t;
-	outputs[output_count++] = (struct output_device){ .cap = driver, .drivid = drivid };
+}
+
+bool output_add(cap_id driver, u32 drivid){
+	const u32 driver_id = devmgr_driver_id(driver);
+	size_t id = 0;
+	while(id < output_count && (outputs[id].cap.id != CAP_ALL || outputs[id].driver_id != driver_id || outputs[id].drivid != drivid)){
+		id++;
+	}
+	if(id < output_count){
+		outputs[id].cap = driver; // (it's back)
+	}else{
+		struct output_device *t = realloc(outputs, sizeof(struct output_device) * (output_count + 1));
+		if(t == NULL){
+			return false;
+		}
+		outputs = t;
+		outputs[output_count++] = (struct output_device){ .cap = driver, .driver_id = driver_id, .drivid = drivid };
+	}
 	console_ident ci = {
 		.header = { CONSOLE_IDENT_OUTPUT, sizeof(ci) - sizeof(console_packet) },
-		.conid = output_count,
+		.conid = id + 1,
 		.drivid = drivid,
 	};
-	printf("CONSOLE: screen %u\n", (unsigned)output_count);
+	printf("CONSOLE: screen %u\n", (unsigned)id + 1);
 	if(!ipc_reply(driver, &ci, sizeof(ci), NULL, 0) || !print_mode(driver)){
 		return false;
 	}
+	if(outputs[id].connected){
+		pc_redraw(outputs[id].pc);
+		return true;
+	}
 	char how[] = "Hit ctrl-1 to pair a keyboard with this screen\n";
 	const size_t place = strlen("Hit ctrl-");
-	if(output_count > 9 + 26){
+	if(id >= 9 + 26){
 		return true; // (there isn't a key for it)
 	}
-	how[place] = (output_count <= 9) ? '0' + output_count : 'a' + (output_count - 10);
-	return output_print(output_count - 1, how, strlen(how));
+	how[place] = (id < 9) ? '1' + id : 'a' + (id - 9);
+	return output_print(id, how, strlen(how));
 }
 
 bool output_can_pair(size_t id){

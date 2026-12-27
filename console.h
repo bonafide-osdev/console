@@ -16,6 +16,9 @@
 // A driver has told us about a keyboard, or a screen
 bool input_add(cap_id driver, u32 drivid);
 bool output_add(cap_id driver, u32 drivid);
+// Its driver has ended. If it's started again, what it had is still the same one
+void input_driver_gone(cap_id driver);
+void output_driver_gone(cap_id driver);
 
 // A key was pressed
 void input_key(cap_id from, const console_keypress *ck);

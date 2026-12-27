@@ -200,6 +200,27 @@ static void login(size_t id){
 	do_menu(pc);
 }
 
+void pc_redraw(size_t id){
+	struct phys_con *pc = vcsys->pcs[id];
+	switch(pc->state){
+		case pc_login_user:
+		case pc_login_pass:
+			memset(pc->password, 0, sizeof(pc->password));
+			pc->pass_length = 0;
+			pc_do_login(id);
+			break;
+		case pc_menu:
+			do_menu(pc);
+			break;
+		case pc_app:
+			do_app(pc);
+			break;
+		case pc_vc:
+			vc_show(pc->vc, pc);
+			break;
+	}
+}
+
 // A key for some text that's being typed. It shows as 'show' (0: as itself)
 static void text_key(const struct phys_con *pc, char *text, size_t *length, size_t size, u8 key, char show){
 	if(key == '\b' && *length > 0){

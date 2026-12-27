@@ -16,6 +16,7 @@
 union packet {
 	console_packet header; // (devmgr's is the same)
 	devmgr_find_class found;
+	devmgr_driver_lost lost;
 	console_ident ident;
 	console_keypress key;
 	console_create create;
@@ -35,6 +36,9 @@ static const char *const classes[] = { "VIDEO", "TEXT" };
 static void got_driver(devmgr_find_class *defc, cap_id driver){
 	defc->classname[sizeof(defc->classname) - 1] = '\0';
 	printf("CONSOLE: found %s, cap = 0x%x\n", defc->classname, (unsigned)driver.id);
+	if(!devmgr_remember_driver(driver, defc->driver)){
+		printf("CONSOLE: no memory for a driver\n");
+	}
 	if(!devmgr_want_class(defc->classname)){ // (there could be more)
 		printf("CONSOLE: couldn't talk to devmgr\n");
 	}
@@ -46,6 +50,9 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		if(size == sizeof(p->found) && p->header.type == DEVMGR_ENGINE_FIND_CLASS && cap.id != 0){
 			got_driver(&p->found, cap);
 			return;
+		}
+		if(size == sizeof(p->lost) && p->header.type == DEVMGR_DRIVER_LOST){
+			return; // (there's nothing else to use: it could still be started by hand)
 		}
 	}else if(from.id == auth_get_cap().id){
 		if(p->auth.type == AUTH_SERVICE_CAP && size == sizeof(auth_packet) + sizeof(auth_service_cap)){
@@ -121,6 +128,9 @@ int main(void){
 		}else if(size == 0){
 			if(from.id != CAP_ALL){
 				vc_owner_gone(from);
+				input_driver_gone(from);
+				output_driver_gone(from);
+				devmgr_forget_driver(from);
 				cap_destroy(from); // (its cap is ours to free)
 			}
 			yield(); // (NPM's doesn't wait)
