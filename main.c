@@ -44,8 +44,25 @@ static void got_driver(devmgr_find_class *defc, cap_id driver){
 	}
 }
 
+// auth says that a program can talk to us
+static void program_add(const auth_service_cap *asc){
+	if(!cap_pair(asc->cap, asc->user)){
+		printf("CONSOLE: no memory for a program\n");
+		cap_destroy(asc->cap); // (or we wouldn't know that it isn't a driver)
+	}
+}
+
+// Only drivers send these
+static bool is_from_driver(u32 type){
+	return type == CONSOLE_IDENT_OUTPUT || type == CONSOLE_IDENT_INPUT || type == CONSOLE_KEYPRESS;
+}
+
 static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
 	bool ok = true;
+	if(is_from_driver(p->header.type) && cap_find_uid(from) != 0){
+		printf("CONSOLE: a program says it's a driver\n"); // (it would see what's on the screen, or type)
+		return;
+	}
 	if(from.id == devmgr_get_cap().id){
 		if(size == sizeof(p->found) && p->header.type == DEVMGR_ENGINE_FIND_CLASS && cap.id != 0){
 			got_driver(&p->found, cap);
@@ -58,7 +75,7 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		if(p->auth.type == AUTH_SERVICE_CAP && size == sizeof(auth_packet) + sizeof(auth_service_cap)){
 			auth_service_cap asc;
 			memcpy(&asc, p->auth.data, sizeof(asc));
-			ok = cap_pair(asc.cap, asc.user);
+			program_add(&asc);
 		}
 	}else if(from.id == program_loader().id){
 		if(size == sizeof(p->start) && p->start.type == LOADER_START){
@@ -91,9 +108,7 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 static void pair_kept(void){
 	auth_service_cap client;
 	while(auth_kept_client(&client)){
-		if(!cap_pair(client.cap, client.user)){
-			printf("CONSOLE: no memory for a program\n");
-		}
+		program_add(&client);
 	}
 }
 
