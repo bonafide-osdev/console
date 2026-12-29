@@ -1,7 +1,7 @@
 //              ---- vc.h ----
 // this source code (making up part of the console engine)
-// is copyright 2006 Scott Parlane, ALL RIGHTS RESERVED
-// this code is covered by the BGL (BFOS Global License)
+// is copyright 2006 Scott Parlane
+// SPDX-License-Identifier: GPL-3.0-only
 
 #ifndef vc_h
 #define vc_h
