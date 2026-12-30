@@ -10,18 +10,21 @@
 #include "sys/cap.h"
 #include "console/console.h"
 
-// Keyboards and screens have ids (places in a list, from 0). Their drivers are told
+// Keyboards, mice and screens have ids (places in a list, from 0). Their drivers are told
 // one more than that
 
-// A driver has told us about a keyboard, or a screen
+// A driver has told us about a keyboard, a mouse, or a screen
 bool input_add(cap_id driver, u32 drivid);
+bool pointer_add(cap_id driver, u32 drivid);
 bool output_add(cap_id driver, u32 drivid);
 // Its driver has ended. If it's started again, what it had is still the same one
 void input_driver_gone(cap_id driver);
 void output_driver_gone(cap_id driver);
 
-// A key was pressed
+// A key was pressed, or let go
 void input_key(cap_id from, const console_keypress *ck);
+// A mouse was used
+void input_pointer(cap_id from, const console_pointer *cp);
 
 // Can a keyboard be paired with this screen ?
 bool output_can_pair(size_t id);

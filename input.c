@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "stdlib.h"
+#include "string.h"
 #include "sys/os.h"
 #include "extra/diag.h"
 #include "devmgr/devmgr.h"
@@ -15,43 +16,113 @@ struct input_device {
 	cap_id cap; // its driver (CAP_ALL: that has ended)
 	u32 driver_id; // devmgr's id for that
 	u32 drivid; // the driver's id for it
+	// a keyboard's
 	bool connected; // is it part of a physical console yet ?
 	size_t pc; // which one
+	u8 held[256 / 8]; // which keys are (a bit for each)
+	// a mouse's
+	u32 buttons;
+	int x, y; // from where it was first
 };
 
-static struct input_device *inputs;
-static size_t input_count = 0;
+struct input_list {
+	struct input_device *devices;
+	size_t count;
+};
+static struct input_list keyboards, pointers;
 
-bool input_add(cap_id driver, u32 drivid){
+// Its driver has told us about it: type is what it said
+static bool add(struct input_list *list, const char *what, u32 type, cap_id driver, u32 drivid){
 	const u32 driver_id = devmgr_driver_id(driver);
 	size_t id = 0;
-	while(id < input_count && (inputs[id].cap.id != CAP_ALL || inputs[id].driver_id != driver_id || inputs[id].drivid != drivid)){
+	while(id < list->count && (list->devices[id].cap.id != CAP_ALL || list->devices[id].driver_id != driver_id
+			|| list->devices[id].drivid != drivid)){
 		id++;
 	}
-	if(id < input_count){
-		inputs[id].cap = driver; // (it's back)
+	if(id < list->count){
+		list->devices[id].cap = driver; // (it's back)
 	}else{
-		struct input_device *t = realloc(inputs, sizeof(struct input_device) * (input_count + 1));
+		struct input_device *t = realloc(list->devices, sizeof(struct input_device) * (list->count + 1));
 		if(t == NULL){
 			return false;
 		}
-		inputs = t;
-		inputs[input_count++] = (struct input_device){ .cap = driver, .driver_id = driver_id, .drivid = drivid };
+		list->devices = t;
+		t[list->count++] = (struct input_device){ .cap = driver, .driver_id = driver_id, .drivid = drivid };
 	}
 	console_ident ci = {
-		.header = { CONSOLE_IDENT_INPUT, sizeof(ci) - sizeof(console_packet) },
+		.header = { type, sizeof(ci) - sizeof(console_packet) },
 		.conid = id + 1,
 		.drivid = drivid,
 	};
-	printf("CONSOLE: keyboard %u\n", (unsigned)id + 1);
+	printf("CONSOLE: %s %u\n", what, (unsigned)id + 1);
 	return ipc_reply(driver, &ci, sizeof(ci), NULL, 0);
 }
 
-void input_driver_gone(cap_id driver){
-	for(size_t i = 0; i < input_count; i++){
-		if(inputs[i].cap.id == driver.id){
-			inputs[i].cap.id = CAP_ALL;
+bool input_add(cap_id driver, u32 drivid){
+	return add(&keyboards, "keyboard", CONSOLE_IDENT_INPUT, driver, drivid);
+}
+
+bool pointer_add(cap_id driver, u32 drivid){
+	return add(&pointers, "mouse", CONSOLE_IDENT_POINTER, driver, drivid);
+}
+
+static void driver_gone(struct input_list *list, cap_id driver){
+	for(size_t i = 0; i < list->count; i++){
+		struct input_device *in = &list->devices[i];
+		if(in->cap.id == driver.id){
+			in->cap.id = CAP_ALL;
+			memset(in->held, 0, sizeof(in->held)); // (nobody can say when they're let go)
+			in->buttons = 0;
 		}
+	}
+}
+
+void input_driver_gone(cap_id driver){
+	driver_gone(&keyboards, driver);
+	driver_gone(&pointers, driver);
+}
+
+// Which one is a message about ? NULL: it isn't one that its driver has
+static struct input_device *find(const struct input_list *list, cap_id from, u32 id){
+	if(id == 0 || id > list->count || list->devices[id - 1].cap.id != from.id){
+		printf("CONSOLE: a driver used a keyboard or a mouse that isn't its own\n");
+		return NULL;
+	}
+	return &list->devices[id - 1];
+}
+
+static void hold(struct input_device *in, const console_keypress *ck){
+	u8 *held = &in->held[ck->key / 8];
+	const u8 bit = 1 << (ck->key % 8);
+	*held = (ck->state == CONSOLE_KEY_RELEASED) ? (*held & ~bit) : (*held | bit);
+}
+
+static unsigned count_held(void){
+	unsigned count = 0;
+	for(size_t i = 0; i < keyboards.count; i++){
+		for(size_t j = 0; j < sizeof(keyboards.devices[i].held); j++){
+			count += __builtin_popcount(keyboards.devices[i].held[j]);
+		}
+	}
+	return count;
+}
+
+// (Text doesn't use mice, so for now this only follows them, and says in the log when a button's pressed)
+void input_pointer(cap_id from, const console_pointer *cp){
+	struct input_device *in = find(&pointers, from, cp->id);
+	if(in == NULL){
+		return;
+	}
+	const u32 pressed = cp->buttons & ~in->buttons;
+	in->buttons = cp->buttons;
+	in->x += cp->x;
+	in->y += cp->y;
+	if(pressed != 0){
+		printf("CONSOLE: mouse %u, button %u at %i, %i with %u keys held\n", (unsigned)cp->id,
+			(unsigned)__builtin_ctz(pressed) + 1, in->x, in->y, count_held());
+	}
+	if(cp->wheel != 0 || cp->sideways != 0){
+		printf("CONSOLE: mouse %u, wheel %i, %i\n", (unsigned)cp->id, (int)cp->wheel, (int)cp->sideways);
 	}
 }
 
@@ -69,12 +140,17 @@ static bool screen_of_key(u8 key, size_t *id){
 }
 
 void input_key(cap_id from, const console_keypress *ck){
-	if(ck->id == 0 || ck->id > input_count || inputs[ck->id - 1].cap.id != from.id){
-		printf("CONSOLE: a key from a keyboard that isn't theirs\n");
+	struct input_device *in = find(&keyboards, from, ck->id);
+	size_t screen;
+	if(in == NULL){
 		return;
 	}
-	struct input_device *in = &inputs[ck->id - 1];
-	size_t screen;
+	if(ck->key != 0 && ck->state != CONSOLE_KEY_AGAIN){
+		hold(in, ck);
+	}
+	if(ck->state == CONSOLE_KEY_RELEASED || ck->value == 0){
+		return; // (text only needs what was typed)
+	}
 	if(in->connected){
 		pc_add_input(in->pc, ck);
 		return;
