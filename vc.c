@@ -113,6 +113,7 @@ static void destroy(struct virt_con *vc){
 	printf("CONSOLE: '%s' of user %u is gone\n", vc->name, (unsigned)vc->user);
 	free(vc->name);
 	free(vc->text);
+	free(vc->old);
 	free(vc);
 }
 

@@ -27,6 +27,7 @@ union packet {
 	console_destroy destroy;
 	console_view view;
 	console_view_key view_key;
+	console_view_back view_back;
 	auth_packet auth;
 	loader_start start;
 	u8 space[4096];
@@ -99,6 +100,8 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		view_ask(from, &p->view);
 	}else if(size == sizeof(p->view_key) && p->header.type == CONSOLE_VIEW_KEY_US){
 		view_key(from, &p->view_key);
+	}else if(size == sizeof(p->view_back) && p->header.type == CONSOLE_VIEW_BACK_US){
+		view_back(from, &p->view_back);
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_OUTPUT){
 		ok = output_add(from, p->ident.drivid);
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_INPUT){
