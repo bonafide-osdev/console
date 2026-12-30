@@ -15,8 +15,6 @@
 #include "console.h"
 #include "vc.h"
 
-#define SEAT 1 // (there's only one for now)
-
 static cap_id engine = { CAP_ALL }; // (CAP_ALL: we haven't got one)
 
 static bool send(void *packet, size_t size, cap_id *cap){
@@ -79,24 +77,36 @@ void windows_leave(const struct phys_con *pc){
 	output_mode(pc->output, console_append);
 }
 
-void windows_key(const struct phys_con *pc, const console_keypress *ck){
+void windows_key(const struct phys_con *pc, u32 seat, const console_keypress *ck){
 	graphics_key gk = {
 		.header = { GRAPHICS_KEY, sizeof(gk) - sizeof(graphics_packet) },
 		.screen = pc->output + 1,
-		.seat = SEAT,
+		.seat = seat + 1,
 		.key = *ck,
 	};
 	send(&gk, sizeof(gk), NULL);
 }
 
-void windows_pointer(const struct phys_con *pc, const console_pointer *cp){
+void windows_pointer(const struct phys_con *pc, u32 seat, const console_pointer *cp){
 	graphics_pointer gp = {
 		.header = { GRAPHICS_POINTER, sizeof(gp) - sizeof(graphics_packet) },
 		.screen = pc->output + 1,
-		.seat = SEAT,
+		.seat = seat + 1,
 		.pointer = *cp,
 	};
 	send(&gp, sizeof(gp), NULL);
+}
+
+void windows_seat(const struct phys_con *pc, u32 seat, u32 state){
+	graphics_seat gs = {
+		.header = { GRAPHICS_SEAT, sizeof(gs) - sizeof(graphics_packet) },
+		.screen = pc->output + 1,
+		.seat = seat + 1,
+		.state = state,
+	};
+	if(engine.id != CAP_ALL){
+		send(&gs, sizeof(gs), NULL);
+	}
 }
 
 void windows_engine_gone(cap_id cap){

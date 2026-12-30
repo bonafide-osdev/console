@@ -76,7 +76,7 @@ bool vc_create_console(cap_id owner, const console_create *cc, size_t name_lengt
 		printf("CONSOLE: couldn't create a console for user %u\n", (unsigned)user);
 	}
 	bool ok = ipc_reply(owner, &cca, sizeof(cca), NULL, 0);
-	if(ok && vc != NULL){
+	if(ok && vc != NULL && !views_new(vc, cc->place)){
 		pc_vc_new(vc);
 	}
 	return ok;
@@ -109,6 +109,7 @@ static void destroy(struct virt_con *vc){
 	}
 	remove_console(vcsys->vcs, &vcsys->vc_count, vc);
 	pc_vc_gone(vc);
+	views_vc_gone(vc);
 	printf("CONSOLE: '%s' of user %u is gone\n", vc->name, (unsigned)vc->user);
 	free(vc->name);
 	free(vc->text);
@@ -130,5 +131,6 @@ void vc_owner_gone(cap_id owner){
 			i++;
 		}
 	}
+	views_owner_gone(owner);
 	cap_unpair(owner);
 }

@@ -199,12 +199,22 @@ void pc_screen_ready(size_t id){
 	}
 }
 
-bool pc_add_pointer(size_t id, const console_pointer *cp){
-	if(id >= vcsys->pc_count || vcsys->pcs[id]->state != pc_windows){
+bool pc_shows_windows(size_t id){
+	return id < vcsys->pc_count && vcsys->pcs[id]->state == pc_windows;
+}
+
+bool pc_add_pointer(size_t id, u32 seat, const console_pointer *cp){
+	if(!pc_shows_windows(id)){
 		return false;
 	}
-	windows_pointer(vcsys->pcs[id], cp);
+	windows_pointer(vcsys->pcs[id], seat, cp);
 	return true;
+}
+
+void pc_seat(size_t id, u32 seat, u32 state){
+	if(id < vcsys->pc_count){
+		windows_seat(vcsys->pcs[id], seat, state);
+	}
 }
 
 static void do_app(struct phys_con *pc){
@@ -281,14 +291,15 @@ static void text_key(const struct phys_con *pc, char *text, size_t *length, size
 	}
 }
 
-void pc_add_input(size_t id, const console_keypress *ck){
+void pc_add_input(size_t id, u32 seat, const console_keypress *ck){
 	if(id >= vcsys->pc_count){
 		return;
 	}
 	struct phys_con *pc = vcsys->pcs[id];
 	const bool ours = ck->state != CONSOLE_KEY_RELEASED && ck->value >= KEY_F1 && ck->value <= KEY_F3;
-	if(pc->state == pc_windows && !ours){
-		windows_key(pc, ck);
+	const bool launch = ck->value == KEY_F2 && (ck->keymasks & CONSOLE_KP_ALT); // (that's for starting a program there)
+	if(pc->state == pc_windows && (!ours || launch)){
+		windows_key(pc, seat, ck);
 		return;
 	}
 	if(ck->state == CONSOLE_KEY_RELEASED || ck->value == 0){
