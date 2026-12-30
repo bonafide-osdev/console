@@ -20,6 +20,7 @@ struct view {
 	struct virt_con *vc; // (NULL: there isn't one there)
 	bool asked; // it's waiting for an answer
 	bool changed; // since the last one
+	size_t back; // how many rows back it's showing (it could be all of them)
 	size_t row; // the next that it hasn't been sent (0: it has them all)
 };
 
@@ -32,6 +33,15 @@ static struct view *find(cap_id from, u64 place){
 		v = v->next;
 	}
 	return v;
+}
+
+// What it's showing there
+static const char *row_of(const struct view *v, size_t y){
+	const struct virt_con *vc = v->vc;
+	if(y >= v->back){
+		return vc->text + (y - v->back) * vc->size.x;
+	}
+	return vc->old + (vc->old_first + vc->old_count - v->back + y) % OLD_ROWS * vc->size.x;
 }
 
 static void answer(struct view *v){
@@ -54,9 +64,13 @@ static void answer(struct view *v){
 	a->rows = rows;
 	if(vc != NULL){
 		a->cursor_x = vc->cur.x;
-		a->cursor_y = vc->cur.y;
+		a->cursor_y = vc->cur.y + v->back; // (which could be past the end)
+		a->back = v->back;
+		a->most = vc->old_count;
 		strncpy(a->name, vc->name, sizeof(a->name) - 1);
-		memcpy(a->text, vc->text + v->row * width, rows * width);
+		for(size_t i = 0; i < rows; i++){
+			memcpy(a->text + i * width, row_of(v, v->row + i), width);
+		}
 	}
 	v->row = (v->row + rows < height) ? v->row + rows : 0;
 	v->asked = false;
@@ -86,16 +100,34 @@ void view_ask(cap_id from, const console_view *cv){
 	answer_if_ready(v);
 }
 
+static void go_back(struct view *v, size_t back){
+	if(v->back != back){
+		v->back = back;
+		v->changed = true;
+		answer_if_ready(v);
+	}
+}
+
+void view_back(cap_id from, const console_view_back *cvb){
+	struct view *v = find(from, cvb->place);
+	if(v != NULL && v->vc != NULL){
+		const s64 back = (s64)v->back + cvb->rows, most = v->vc->old_count;
+		go_back(v, (back < 0) ? 0 : (back > most) ? most : back);
+	}
+}
+
 void view_key(cap_id from, const console_view_key *cvk){
-	const struct view *v = find(from, cvk->place);
+	struct view *v = find(from, cvk->place);
 	const console_keypress ck = { .keymasks = cvk->keymasks, .value = cvk->value };
 	if(v != NULL && v->vc != NULL && cvk->value != 0){
+		go_back(v, 0); // (so they can see what they're typing)
 		vc_add_keypress(v->vc, &ck);
 	}
 }
 
 static void set(struct view *v, struct virt_con *vc){
 	v->vc = vc;
+	v->back = 0;
 	v->changed = true;
 	v->row = 0;
 	answer_if_ready(v);
@@ -109,6 +141,14 @@ bool views_new(struct virt_con *vc, u64 place){
 		}
 	}
 	return false;
+}
+
+void views_moved(const struct virt_con *vc){
+	for(struct view *v = views; v != NULL; v = v->next){
+		if(v->vc == vc && v->back != 0 && v->back < vc->old_count){
+			v->back++; // (so it's still the same rows, until those are gone)
+		}
+	}
 }
 
 void views_changed(const struct virt_con *vc){

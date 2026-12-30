@@ -3,6 +3,7 @@
 // is copyright 2006-2008 Scott Parlane
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "stdlib.h"
 #include "string.h"
 #include "sys/os.h"
 
@@ -12,12 +13,27 @@ static char *row(const struct virt_con *vc, size_t y){
 	return vc->text + y * vc->size.x;
 }
 
+// The first row's about to go. (If there's no memory for that, it's gone)
+static void keep_first(struct virt_con *vc){
+	if(vc->old == NULL && (vc->old = malloc(vc->size.x * OLD_ROWS)) == NULL){
+		return;
+	}
+	memcpy(vc->old + (vc->old_first + vc->old_count) % OLD_ROWS * vc->size.x, row(vc, 0), vc->size.x);
+	if(vc->old_count < OLD_ROWS){
+		vc->old_count++;
+	}else{
+		vc->old_first = (vc->old_first + 1) % OLD_ROWS;
+	}
+	views_moved(vc);
+}
+
 // true: all of the rows have moved up
 static bool next_line(struct virt_con *vc){
 	vc->cur.x = 0;
 	if(++vc->cur.y < vc->size.y){
 		return false;
 	}
+	keep_first(vc);
 	memmove(row(vc, 0), row(vc, 1), vc->size.x * (vc->size.y - 1)); // the first one goes
 	memset(row(vc, vc->size.y - 1), ' ', vc->size.x);
 	vc->cur.y--;

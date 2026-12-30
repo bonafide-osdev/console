@@ -19,10 +19,13 @@ struct keypress {
 };
 
 #define KEYS 64 // how many can wait for the program to get them
+#define OLD_ROWS 500
 
 struct virt_con {
 	u64 uid; // unique id for this virtual console
 	char *text; // what's on it: size.y rows of size.x characters
+	char *old; // the rows that went off the top of that: the last OLD_ROWS (NULL: none have)
+	size_t old_first, old_count; // (they go around)
 	struct keypress keys[KEYS]; // the ones that the program hasn't got yet
 	size_t key_first; // (they go around)
 	size_t key_count;
@@ -124,6 +127,8 @@ void windows_engine_gone(cap_id cap); // (if it was that)
 // views.c: consoles that programs show somewhere else
 void view_ask(cap_id from, const console_view *cv);
 void view_key(cap_id from, const console_view_key *cvk);
+void view_back(cap_id from, const console_view_back *cvb);
+void views_moved(const struct virt_con *vc); // its rows have all moved up by one
 bool views_new(struct virt_con *vc, u64 place); // this was created for that place. true: it's there now
 void views_changed(const struct virt_con *vc); // something was printed on it
 void views_vc_gone(const struct virt_con *vc); // it's about to go
