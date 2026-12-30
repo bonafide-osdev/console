@@ -36,4 +36,13 @@ bool output_print(size_t id, const char *text, size_t length);
 bool output_cls(size_t id);
 bool output_draw(size_t id, size_t x, size_t y, const char *text, size_t length);
 
+// Its driver says that it can show pixels
+void output_set_size(cap_id from, const console_screen_size *css);
+bool output_has_size(size_t id);
+// What the screen shows (a console_mode). This clears it, if it's text
+bool output_mode(size_t id, u32 mode);
+// Call this for the screen, if it hasn't been lent to the graphics engine already
+bool output_lend(size_t id, bool (*lend)(size_t id, cap_id driver, u32 width, u32 height));
+void output_lend_again(void); // none of them have
+
 #endif
