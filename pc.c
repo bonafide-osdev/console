@@ -297,8 +297,9 @@ void pc_add_input(size_t id, u32 seat, const console_keypress *ck){
 	}
 	struct phys_con *pc = vcsys->pcs[id];
 	const bool ours = ck->state != CONSOLE_KEY_RELEASED && ck->value >= KEY_F1 && ck->value <= KEY_F3;
+	const bool shared = seat != 0; // (someone else could be logged in there, and this has all of the screen)
 	const bool launch = ck->value == KEY_F2 && (ck->keymasks & CONSOLE_KP_ALT); // (that's for starting a program there)
-	if(pc->state == pc_windows && (!ours || launch)){
+	if(pc->state == pc_windows && (!ours || launch || shared)){
 		windows_key(pc, seat, ck);
 		return;
 	}
