@@ -11,6 +11,9 @@
 
 #include "console.h"
 #include "vc.h"
+#include "graphics/engine.h"
+
+#define KEY_F5 (CONSOLE_KEY_F1 + 4)
 
 struct input_device {
 	cap_id cap; // its driver (CAP_ALL: that has ended)
@@ -23,6 +26,8 @@ struct input_device {
 	// a mouse's
 	u32 buttons;
 	int x, y; // from where it was first
+	// both
+	u32 seat; // which one it's part of (0: the first, as almost everything is)
 };
 
 struct input_list {
@@ -30,7 +35,12 @@ struct input_list {
 	size_t count;
 };
 static struct input_list keyboards, pointers;
-static size_t last_pc = 0; // the last whose keyboard was used: so that's where the mice are
+
+// A seat is a keyboard and mouse that someone uses together, to see windows. They're all in the first, until someone hits
+// alt and F5 on a keyboard, and then clicks a mouse: those are a seat of their own. (Alt and F5 again puts them back)
+#define SEATS 8
+static size_t last_pc[SEATS]; // the last whose keyboard was used: so that's where the seat's mice are
+static u32 waiting = 0; // which seat needs a mouse (0: none)
 
 // Its driver has told us about it: type is what it said
 static bool add(struct input_list *list, const char *what, u32 type, cap_id driver, u32 drivid){
@@ -78,7 +88,25 @@ static void driver_gone(struct input_list *list, cap_id driver){
 	}
 }
 
+// What's held on this keyboard is let go, as its seat won't hear when it is
+static void release(const struct input_device *in){
+	for(int key = 0; key < 256; key++){
+		if(in->held[key / 8] >> (key % 8) & 1){
+			const console_keypress ck = {
+				.header = { CONSOLE_KEYPRESS, sizeof(ck) - sizeof(console_packet) },
+				.id = (in - keyboards.devices) + 1, .key = key, .state = CONSOLE_KEY_RELEASED,
+			};
+			pc_add_input(in->pc, in->seat, &ck);
+		}
+	}
+}
+
 void input_driver_gone(cap_id driver){
+	for(size_t i = 0; i < keyboards.count; i++){
+		if(keyboards.devices[i].cap.id == driver.id && keyboards.devices[i].connected){
+			release(&keyboards.devices[i]);
+		}
+	}
 	driver_gone(&keyboards, driver);
 	driver_gone(&pointers, driver);
 }
@@ -116,9 +144,16 @@ void input_pointer(cap_id from, const console_pointer *cp){
 	}
 	const u32 pressed = cp->buttons & ~in->buttons;
 	in->buttons = cp->buttons;
+	if(pressed != 0 && waiting != 0){
+		in->seat = waiting;
+		printf("CONSOLE: mouse %u is in seat %u\n", (unsigned)cp->id, (unsigned)in->seat + 1);
+		pc_seat(last_pc[waiting], waiting, GRAPHICS_SEAT_READY);
+		waiting = 0;
+		return;
+	}
 	in->x += cp->x;
 	in->y += cp->y;
-	if(pc_add_pointer(last_pc, cp)){
+	if(pc_add_pointer(last_pc[in->seat], in->seat, cp)){
 		return;
 	}
 	if(pressed != 0){
@@ -143,6 +178,48 @@ static bool screen_of_key(u8 key, size_t *id){
 	return false;
 }
 
+static void leave_seat(struct input_list *list, u32 seat){
+	for(size_t i = 0; i < list->count; i++){
+		if(list->devices[i].seat == seat){
+			list->devices[i].seat = 0;
+		}
+	}
+}
+
+static bool is_seat(u32 seat){
+	for(size_t i = 0; i < keyboards.count; i++){
+		if(keyboards.devices[i].seat == seat){
+			return true;
+		}
+	}
+	return false;
+}
+
+// Give this keyboard a seat of its own, or put it back in the first
+static void change_seat(struct input_device *in){
+	const u32 old = in->seat;
+	if(old != 0){
+		printf("CONSOLE: seat %u is gone\n", (unsigned)old + 1);
+		leave_seat(&keyboards, old);
+		leave_seat(&pointers, old);
+		waiting = (waiting == old) ? 0 : waiting;
+		pc_seat(in->pc, old, GRAPHICS_SEAT_GONE);
+		return;
+	}
+	u32 seat = 1;
+	while(seat < SEATS && is_seat(seat)){
+		seat++;
+	}
+	if(seat == SEATS || waiting != 0){
+		return; // (only one at a time, or nobody knows which a mouse is for)
+	}
+	release(in);
+	in->seat = waiting = seat;
+	last_pc[seat] = in->pc;
+	printf("CONSOLE: seat %u has keyboard %u\n", (unsigned)seat + 1, (unsigned)(in - keyboards.devices) + 1);
+	pc_seat(in->pc, seat, GRAPHICS_SEAT_WAITING);
+}
+
 void input_key(cap_id from, const console_keypress *ck){
 	struct input_device *in = find(&keyboards, from, ck->id);
 	size_t screen;
@@ -153,8 +230,12 @@ void input_key(cap_id from, const console_keypress *ck){
 		hold(in, ck);
 	}
 	if(in->connected){
-		last_pc = in->pc;
-		pc_add_input(in->pc, ck);
+		if(ck->state == CONSOLE_KEY_PRESSED && ck->value == KEY_F5 && (ck->keymasks & CONSOLE_KP_ALT) && pc_shows_windows(in->pc)){
+			change_seat(in);
+			return;
+		}
+		last_pc[in->seat] = in->pc;
+		pc_add_input(in->pc, in->seat, ck);
 		return;
 	}
 	if(ck->state == CONSOLE_KEY_RELEASED){

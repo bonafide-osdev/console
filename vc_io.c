@@ -152,6 +152,7 @@ void vc_print(cap_id from, const console_output *co, size_t length){
 	}else if(co->mode == console_output_block){
 		print_block(vc, co->x, co->y, co->data, length);
 	}
+	views_changed(vc);
 }
 
 // How much of a row there is, without the spaces at the end

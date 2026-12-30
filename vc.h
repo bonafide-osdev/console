@@ -106,16 +106,27 @@ void pc_clear(const struct phys_con *pc);
 void pc_app_started(const loader_start *ls); // loader has said if it could start a program
 void pc_vc_new(struct virt_con *vc); // a program has made this, so whoever started it can see it
 void pc_vc_gone(const struct virt_con *vc); // this is about to go, so the physical consoles that look at it can't
-void pc_add_input(size_t id, const console_keypress *ck); // a key was pressed on this physical console, or let go
-bool pc_add_pointer(size_t id, const console_pointer *cp); // a mouse was used there. false: nothing there wants it
+void pc_add_input(size_t id, u32 seat, const console_keypress *ck); // a key was pressed on this physical console, or let go
+bool pc_add_pointer(size_t id, u32 seat, const console_pointer *cp); // a mouse was used there. false: nothing there wants it
 void pc_screen_ready(size_t id); // its screen can show windows
+bool pc_shows_windows(size_t id);
+void pc_seat(size_t id, u32 seat, u32 state); // a seat there is new, or gone (GRAPHICS_SEAT_*)
 void pc_windows_gone(void); // the graphics engine has ended
 
 // windows.c: what the graphics engine is told
 bool windows_enter(const struct phys_con *pc); // its user wants to see their windows
 void windows_leave(const struct phys_con *pc);
-void windows_key(const struct phys_con *pc, const console_keypress *ck);
-void windows_pointer(const struct phys_con *pc, const console_pointer *cp);
+void windows_key(const struct phys_con *pc, u32 seat, const console_keypress *ck);
+void windows_pointer(const struct phys_con *pc, u32 seat, const console_pointer *cp);
+void windows_seat(const struct phys_con *pc, u32 seat, u32 state);
 void windows_engine_gone(cap_id cap); // (if it was that)
+
+// views.c: consoles that programs show somewhere else
+void view_ask(cap_id from, const console_view *cv);
+void view_key(cap_id from, const console_view_key *cvk);
+bool views_new(struct virt_con *vc, u64 place); // this was created for that place. true: it's there now
+void views_changed(const struct virt_con *vc); // something was printed on it
+void views_vc_gone(const struct virt_con *vc); // it's about to go
+void views_owner_gone(cap_id owner); // a program has ended
 
 #endif
