@@ -19,6 +19,7 @@ union packet {
 	devmgr_driver_lost lost;
 	console_ident ident;
 	console_keypress key;
+	console_pointer pointer;
 	console_create create;
 	console_output output;
 	console_get_input get_input;
@@ -29,7 +30,7 @@ union packet {
 };
 
 // We use every driver for these
-static const char *const classes[] = { "VIDEO", "TEXT" };
+static const char *const classes[] = { "VIDEO", "TEXT", "POINTER" };
 #define CLASSES (sizeof(classes) / sizeof(classes[0]))
 
 // devmgr has a driver for us, which knows, and will say what it has
@@ -54,7 +55,8 @@ static void program_add(const auth_service_cap *asc){
 
 // Only drivers send these
 static bool is_from_driver(u32 type){
-	return type == CONSOLE_IDENT_OUTPUT || type == CONSOLE_IDENT_INPUT || type == CONSOLE_KEYPRESS;
+	return type == CONSOLE_IDENT_OUTPUT || type == CONSOLE_IDENT_INPUT || type == CONSOLE_IDENT_POINTER
+		|| type == CONSOLE_KEYPRESS || type == CONSOLE_POINTER;
 }
 
 static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
@@ -94,6 +96,10 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		ok = output_add(from, p->ident.drivid);
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_INPUT){
 		ok = input_add(from, p->ident.drivid);
+	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_POINTER){
+		ok = pointer_add(from, p->ident.drivid);
+	}else if(size == sizeof(p->pointer) && p->header.type == CONSOLE_POINTER){
+		input_pointer(from, &p->pointer);
 	}else if(size == sizeof(p->key) && p->header.type == CONSOLE_KEYPRESS){
 		input_key(from, &p->key);
 	}else{
