@@ -201,6 +201,32 @@ void vc_show(const struct virt_con *vc, const struct phys_con *pc){
 	}
 }
 
+static void forget_typed(struct virt_con *vc){
+	free(vc->typed);
+	vc->typed = NULL;
+	vc->typed_at = vc->typed_length = 0;
+}
+
+static bool any_keys(const struct virt_con *vc){
+	return vc->key_count > 0 || vc->typed != NULL;
+}
+
+// (there is one)
+static struct keypress take_key(struct virt_con *vc){
+	struct keypress k = { 0, 0, 0 };
+	if(vc->key_count > 0){
+		k = vc->keys[vc->key_first];
+		vc->key_first = (vc->key_first + 1) % KEYS;
+		vc->key_count--;
+	}else{
+		k.value = vc->typed[vc->typed_at++];
+		if(vc->typed_at == vc->typed_length){
+			forget_typed(vc);
+		}
+	}
+	return k;
+}
+
 // Give the program its next key. (none: it doesn't want to wait for one)
 static void answer(struct virt_con *vc, bool have_key){
 	console_input ci = {
@@ -209,12 +235,10 @@ static void answer(struct virt_con *vc, bool have_key){
 		.valid = have_key,
 	};
 	if(have_key){
-		const struct keypress *k = &vc->keys[vc->key_first];
-		ci.keymasks = k->keymasks;
-		ci.scancode = k->scancode;
-		ci.value = k->value;
-		vc->key_first = (vc->key_first + 1) % KEYS;
-		vc->key_count--;
+		const struct keypress k = take_key(vc);
+		ci.keymasks = k.keymasks;
+		ci.scancode = k.scancode;
+		ci.value = k.value;
 	}
 	vc->waiting = false;
 	ipc_reply(vc->app, &ci, sizeof(ci), NULL, 0); // (if it can't, the program's gone)
@@ -228,18 +252,48 @@ void vc_get_input(cap_id from, const console_get_input *cgi){
 			.id = cgi->id,
 		};
 		ipc_reply(from, (void *)&ci, sizeof(ci), NULL, 0);
-	}else if(vc->key_count > 0 || cgi->poll || vc->waiting){
-		answer(vc, vc->key_count > 0);
+	}else if(any_keys(vc) || cgi->poll || vc->waiting){
+		answer(vc, any_keys(vc));
 	}else{
 		vc->waiting = true;
 	}
 }
 
 void vc_add_keypress(struct virt_con *vc, const console_keypress *ck){
+	if((ck->keymasks & CONSOLE_KP_CTRL) && (ck->value | 0x20) == 'c'){ // (Ctrl-C)
+		forget_typed(vc);
+	}
 	if(vc->key_count == KEYS){
 		return; // (the program isn't getting them)
 	}
 	vc->keys[(vc->key_first + vc->key_count++) % KEYS] = (struct keypress){ ck->keymasks, ck->scancode, ck->value };
+	if(vc->waiting){
+		answer(vc, true);
+	}
+}
+
+void vc_add_text(struct virt_con *vc, const char *text, size_t length){
+	const size_t left = vc->typed_length - vc->typed_at;
+	char *all = (length <= CONSOLE_TYPE_WAITING - left) ? malloc(left + length) : NULL;
+	size_t have = left;
+	if(all == NULL){
+		return; // (the program isn't getting them)
+	}
+	if(left > 0){
+		memcpy(all, vc->typed + vc->typed_at, left);
+	}
+	for(size_t i = 0; i < length; i++){
+		if(printable(text[i]) || text[i] == '\n' || text[i] == '\t'){ // (the others could be something like Escape)
+			all[have++] = text[i];
+		}
+	}
+	forget_typed(vc);
+	if(have == 0){
+		free(all);
+		return;
+	}
+	vc->typed = all;
+	vc->typed_length = have;
 	if(vc->waiting){
 		answer(vc, true);
 	}

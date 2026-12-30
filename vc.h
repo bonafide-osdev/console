@@ -29,6 +29,8 @@ struct virt_con {
 	struct keypress keys[KEYS]; // the ones that the program hasn't got yet
 	size_t key_first; // (they go around)
 	size_t key_count;
+	char *typed; // what's to be typed after those (NULL: nothing)
+	size_t typed_at, typed_length;
 	size_2d size; // size the application considers the console to be
 	size_2d cur; // where the cursor is inside the console (x is size.x once a row is full)
 	bool drawn; // has it been printed on at a place ? (its rows are then the screen's too)
@@ -84,6 +86,7 @@ bool vc_create_console(cap_id owner, const console_create *cc, size_t name_lengt
 void vc_print(cap_id from, const console_output *co, size_t length); // a program prints on its console (vc_io.c)
 void vc_get_input(cap_id from, const console_get_input *cgi); // a program wants a key
 void vc_add_keypress(struct virt_con *vc, const console_keypress *ck); // there's a key for its program
+void vc_add_text(struct virt_con *vc, const char *text, size_t length); // and this many
 void vc_show(const struct virt_con *vc, const struct phys_con *pc); // print all that's on it, on this physical console (which is clear)
 struct virt_con *vc_find(cap_id from, console id); // NULL: they don't have one with that id
 void vc_destroy(cap_id from, console id); // a program doesn't want its console any more
@@ -128,6 +131,7 @@ void windows_engine_gone(cap_id cap); // (if it was that)
 void view_ask(cap_id from, const console_view *cv);
 void view_key(cap_id from, const console_view_key *cvk);
 void view_back(cap_id from, const console_view_back *cvb);
+void view_type(cap_id from, const console_view_type *cvt, size_t length);
 void views_moved(const struct virt_con *vc); // its rows have all moved up by one
 bool views_new(struct virt_con *vc, u64 place); // this was created for that place. true: it's there now
 void views_changed(const struct virt_con *vc); // something was printed on it

@@ -114,6 +114,7 @@ static void destroy(struct virt_con *vc){
 	free(vc->name);
 	free(vc->text);
 	free(vc->old);
+	free(vc->typed);
 	free(vc);
 }
 

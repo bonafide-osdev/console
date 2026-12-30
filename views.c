@@ -116,6 +116,14 @@ void view_back(cap_id from, const console_view_back *cvb){
 	}
 }
 
+void view_type(cap_id from, const console_view_type *cvt, size_t length){
+	struct view *v = find(from, cvt->place);
+	if(v != NULL && v->vc != NULL){
+		go_back(v, 0);
+		vc_add_text(v->vc, cvt->text, length);
+	}
+}
+
 void view_key(cap_id from, const console_view_key *cvk){
 	struct view *v = find(from, cvk->place);
 	const console_keypress ck = { .keymasks = cvk->keymasks, .value = cvk->value };
