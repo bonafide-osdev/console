@@ -20,6 +20,7 @@ union packet {
 	console_ident ident;
 	console_keypress key;
 	console_pointer pointer;
+	console_screen_size size;
 	console_create create;
 	console_output output;
 	console_get_input get_input;
@@ -56,7 +57,7 @@ static void program_add(const auth_service_cap *asc){
 // Only drivers send these
 static bool is_from_driver(u32 type){
 	return type == CONSOLE_IDENT_OUTPUT || type == CONSOLE_IDENT_INPUT || type == CONSOLE_IDENT_POINTER
-		|| type == CONSOLE_KEYPRESS || type == CONSOLE_POINTER;
+		|| type == CONSOLE_SCREEN_SIZE || type == CONSOLE_KEYPRESS || type == CONSOLE_POINTER;
 }
 
 static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
@@ -98,6 +99,8 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		ok = input_add(from, p->ident.drivid);
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_POINTER){
 		ok = pointer_add(from, p->ident.drivid);
+	}else if(size == sizeof(p->size) && p->header.type == CONSOLE_SCREEN_SIZE){
+		output_set_size(from, &p->size);
 	}else if(size == sizeof(p->pointer) && p->header.type == CONSOLE_POINTER){
 		input_pointer(from, &p->pointer);
 	}else if(size == sizeof(p->key) && p->header.type == CONSOLE_KEYPRESS){
@@ -151,6 +154,7 @@ int main(void){
 				vc_owner_gone(from);
 				input_driver_gone(from);
 				output_driver_gone(from);
+				windows_engine_gone(from);
 				devmgr_forget_driver(from);
 				cap_destroy(from); // (its cap is ours to free)
 			}

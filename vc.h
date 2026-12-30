@@ -35,7 +35,7 @@ struct virt_con {
 	char *name; // the name of this vc (displayed when user is given choice of consoles)
 };
 
-typedef enum { pc_login_user, pc_login_pass, pc_menu, pc_app, pc_vc } pc_state;
+typedef enum { pc_login_user, pc_login_pass, pc_menu, pc_app, pc_vc, pc_windows } pc_state;
 
 struct phys_con {
 	pc_state state; // what are keys for ?
@@ -106,6 +106,16 @@ void pc_clear(const struct phys_con *pc);
 void pc_app_started(const loader_start *ls); // loader has said if it could start a program
 void pc_vc_new(struct virt_con *vc); // a program has made this, so whoever started it can see it
 void pc_vc_gone(const struct virt_con *vc); // this is about to go, so the physical consoles that look at it can't
-void pc_add_input(size_t id, const console_keypress *ck); // a key was pressed on this physical console
+void pc_add_input(size_t id, const console_keypress *ck); // a key was pressed on this physical console, or let go
+bool pc_add_pointer(size_t id, const console_pointer *cp); // a mouse was used there. false: nothing there wants it
+void pc_screen_ready(size_t id); // its screen can show windows
+void pc_windows_gone(void); // the graphics engine has ended
+
+// windows.c: what the graphics engine is told
+bool windows_enter(const struct phys_con *pc); // its user wants to see their windows
+void windows_leave(const struct phys_con *pc);
+void windows_key(const struct phys_con *pc, const console_keypress *ck);
+void windows_pointer(const struct phys_con *pc, const console_pointer *cp);
+void windows_engine_gone(cap_id cap); // (if it was that)
 
 #endif

@@ -18,16 +18,17 @@ struct output_device {
 	u32 drivid; // the driver's id for it
 	bool connected; // is it part of a physical console yet ?
 	size_t pc; // which one
+	u32 width, height; // in pixels (0: it can only show text)
+	bool lent; // can the graphics engine draw on it ?
 };
 
 static struct output_device *outputs;
 static size_t output_count = 0;
 
-// Print on all of it from now on, rather than draw
-static bool print_mode(cap_id driver){
+static bool set_mode(cap_id driver, u32 mode){
 	console_mode_switch cms = {
 		.header = { CONSOLE_MODE, sizeof(cms) - sizeof(console_packet) },
-		.to = console_append,
+		.to = mode,
 	};
 	return ipc_reply(driver, &cms, sizeof(cms), NULL, 0);
 }
@@ -95,6 +96,8 @@ void output_driver_gone(cap_id driver){
 	for(size_t i = 0; i < output_count; i++){
 		if(outputs[i].cap.id == driver.id){
 			outputs[i].cap.id = CAP_ALL;
+			outputs[i].width = outputs[i].height = 0;
+			outputs[i].lent = false;
 		}
 	}
 }
@@ -121,7 +124,7 @@ bool output_add(cap_id driver, u32 drivid){
 		.drivid = drivid,
 	};
 	printf("CONSOLE: screen %u\n", (unsigned)id + 1);
-	if(!ipc_reply(driver, &ci, sizeof(ci), NULL, 0) || !print_mode(driver)){
+	if(!ipc_reply(driver, &ci, sizeof(ci), NULL, 0) || !set_mode(driver, console_append)){
 		return false;
 	}
 	if(outputs[id].connected){
@@ -135,6 +138,45 @@ bool output_add(cap_id driver, u32 drivid){
 	}
 	how[place] = (id < 9) ? '1' + id : 'a' + (id - 9);
 	return output_print(id, how, strlen(how));
+}
+
+bool output_mode(size_t id, u32 mode){
+	if(id >= output_count){
+		return false;
+	}
+	return outputs[id].cap.id == CAP_ALL || set_mode(outputs[id].cap, mode); // (it's text again when it's back)
+}
+
+void output_set_size(cap_id from, const console_screen_size *css){
+	if(css->id == 0 || css->id > output_count || outputs[css->id - 1].cap.id != from.id){
+		printf("CONSOLE: a driver has a screen that isn't its own\n");
+		return;
+	}
+	struct output_device *o = &outputs[css->id - 1];
+	o->width = css->width;
+	o->height = css->height;
+	if(o->connected){
+		pc_screen_ready(o->pc);
+	}
+}
+
+bool output_has_size(size_t id){
+	return id < output_count && outputs[id].width > 0 && outputs[id].height > 0;
+}
+
+bool output_lend(size_t id, bool (*lend)(size_t id, cap_id driver, u32 width, u32 height)){
+	if(!output_has_size(id)){
+		return false;
+	}
+	struct output_device *o = &outputs[id];
+	o->lent = o->lent || lend(id, o->cap, o->width, o->height);
+	return o->lent;
+}
+
+void output_lend_again(void){
+	for(size_t i = 0; i < output_count; i++){
+		outputs[i].lent = false;
+	}
 }
 
 bool output_can_pair(size_t id){

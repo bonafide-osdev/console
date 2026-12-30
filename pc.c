@@ -89,6 +89,7 @@ static bool authenticate(struct phys_con *pc){
 #define KEY_F1 CONSOLE_KEY_F1
 #define KEY_F2 (CONSOLE_KEY_F1 + 1)
 #define KEY_F3 (CONSOLE_KEY_F1 + 2)
+#define KEY_F4 (CONSOLE_KEY_F1 + 3)
 
 static void do_menu(const struct phys_con *pc){
 	const struct user_cons *uc = user_find(pc->user);
@@ -103,6 +104,9 @@ static void do_menu(const struct phys_con *pc){
 		print(pc, line);
 	}
 	print(pc, "Hit ctrl + [num] to access application [num]\n F1 to get back here, F2 to start a new program, F3 to logout\n");
+	if(output_has_size(pc->output)){
+		print(pc, " F4 to see your windows\n");
+	}
 }
 
 // Stop looking at a virtual console
@@ -159,6 +163,48 @@ static void number_key(struct phys_con *pc, u8 key){
 	if(uc != NULL && key >= '1' && key <= '9' && (size_t)(key - '1') < uc->vc_count){
 		go_to_vc(pc, uc->vcs[key - '1']);
 	}
+}
+
+// Lend the screen to the graphics engine
+static void do_windows(struct phys_con *pc){
+	if(windows_enter(pc)){
+		pc->state = pc_windows;
+		printf("CONSOLE: '%s' is looking at their windows\n", pc->username);
+	}else{
+		print(pc, "Sorry, there isn't a graphics engine\n");
+	}
+}
+
+static void leave_windows(struct phys_con *pc){
+	pc->state = pc_menu;
+	windows_leave(pc);
+}
+
+void pc_windows_gone(void){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		if(pc->state == pc_windows){
+			leave_windows(pc);
+			print(pc, "Sorry, the graphics engine has stopped\n");
+			do_menu(pc);
+		}
+	}
+}
+
+void pc_screen_ready(size_t id){
+	struct phys_con *pc = vcsys->pcs[id];
+	if(pc->state == pc_windows && !windows_enter(pc)){ // (its driver was started again)
+		leave_windows(pc);
+		do_menu(pc);
+	}
+}
+
+bool pc_add_pointer(size_t id, const console_pointer *cp){
+	if(id >= vcsys->pc_count || vcsys->pcs[id]->state != pc_windows){
+		return false;
+	}
+	windows_pointer(vcsys->pcs[id], cp);
+	return true;
 }
 
 static void do_app(struct phys_con *pc){
@@ -218,6 +264,8 @@ void pc_redraw(size_t id){
 		case pc_vc:
 			vc_show(pc->vc, pc);
 			break;
+		case pc_windows: // (see pc_screen_ready)
+			break;
 	}
 }
 
@@ -238,6 +286,14 @@ void pc_add_input(size_t id, const console_keypress *ck){
 		return;
 	}
 	struct phys_con *pc = vcsys->pcs[id];
+	const bool ours = ck->state != CONSOLE_KEY_RELEASED && ck->value >= KEY_F1 && ck->value <= KEY_F3;
+	if(pc->state == pc_windows && !ours){
+		windows_key(pc, ck);
+		return;
+	}
+	if(ck->state == CONSOLE_KEY_RELEASED || ck->value == 0){
+		return; // (text only needs what was typed)
+	}
 	switch(pc->state){
 		case pc_login_user:
 			if(ck->value == '\n'){
@@ -254,11 +310,16 @@ void pc_add_input(size_t id, const console_keypress *ck){
 			}
 			break;
 		case pc_vc:
-			if(ck->value != KEY_F1 && ck->value != KEY_F2 && ck->value != KEY_F3){
+			if(!ours){
 				vc_add_keypress(pc->vc, ck);
 				break;
 			}
 			leave_vc(pc);
+			// FALLTHROUGH
+		case pc_windows:
+			if(pc->state == pc_windows){
+				leave_windows(pc);
+			}
 			// FALLTHROUGH
 		case pc_menu:
 			pc->starting = false; // (they want something else)
@@ -268,6 +329,8 @@ void pc_add_input(size_t id, const console_keypress *ck){
 				do_app(pc);
 			}else if(ck->value == KEY_F3){
 				do_logout(id);
+			}else if(ck->value == KEY_F4 && output_has_size(pc->output)){
+				do_windows(pc);
 			}else if(ck->keymasks & CONSOLE_KP_CTRL){
 				number_key(pc, ck->value);
 			}

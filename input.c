@@ -30,6 +30,7 @@ struct input_list {
 	size_t count;
 };
 static struct input_list keyboards, pointers;
+static size_t last_pc = 0; // the last whose keyboard was used: so that's where the mice are
 
 // Its driver has told us about it: type is what it said
 static bool add(struct input_list *list, const char *what, u32 type, cap_id driver, u32 drivid){
@@ -107,7 +108,7 @@ static unsigned count_held(void){
 	return count;
 }
 
-// (Text doesn't use mice, so for now this only follows them, and says in the log when a button's pressed)
+// (Text doesn't use mice, so this only says in the log when a button's pressed)
 void input_pointer(cap_id from, const console_pointer *cp){
 	struct input_device *in = find(&pointers, from, cp->id);
 	if(in == NULL){
@@ -117,6 +118,9 @@ void input_pointer(cap_id from, const console_pointer *cp){
 	in->buttons = cp->buttons;
 	in->x += cp->x;
 	in->y += cp->y;
+	if(pc_add_pointer(last_pc, cp)){
+		return;
+	}
 	if(pressed != 0){
 		printf("CONSOLE: mouse %u, button %u at %i, %i with %u keys held\n", (unsigned)cp->id,
 			(unsigned)__builtin_ctz(pressed) + 1, in->x, in->y, count_held());
@@ -148,11 +152,12 @@ void input_key(cap_id from, const console_keypress *ck){
 	if(ck->key != 0 && ck->state != CONSOLE_KEY_AGAIN){
 		hold(in, ck);
 	}
-	if(ck->state == CONSOLE_KEY_RELEASED || ck->value == 0){
-		return; // (text only needs what was typed)
-	}
 	if(in->connected){
+		last_pc = in->pc;
 		pc_add_input(in->pc, ck);
+		return;
+	}
+	if(ck->state == CONSOLE_KEY_RELEASED){
 		return;
 	}
 	if((ck->keymasks & CONSOLE_KP_CTRL) && screen_of_key(ck->value, &screen)){
