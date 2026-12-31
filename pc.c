@@ -274,7 +274,30 @@ void pc_windows_gone(void){
 	for(size_t i = 0; i < vcsys->pc_count; i++){
 		struct phys_con *pc = vcsys->pcs[i];
 		if(pc->state == pc_windows){
-			windows_stopped(pc, "Sorry, the graphics engine has stopped\n");
+			// (the next one won't know who else was logged in there, and their keyboard would be this user's)
+			pc->locked = pc->locked || input_has_seats(i);
+			windows_stopped(pc, "Sorry, the graphics engine has stopped. Your windows will be back if it can be started again\n");
+			pc->returns_at = now();
+		}
+	}
+}
+
+#define RETURN_IN 1500 // (100ths of a second) after that, there isn't going to be one
+
+void pcs_return(void){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		// (not while they're doing something else)
+		if(pc->returns_at == 0 || !(pc->state == pc_menu || (pc->state == pc_locked && pc->pass_length == 0))){
+			continue;
+		}
+		if(now() - pc->returns_at > RETURN_IN){
+			pc->returns_at = 0;
+		}else if(windows_enter(pc)){
+			pc->state = pc_windows;
+			pc->returns_at = 0;
+			pc->hidden = NULL;
+			printf("CONSOLE: '%s' has their windows back\n", pc->username);
 		}
 	}
 }
@@ -443,6 +466,7 @@ void pc_add_input(size_t id, u32 seat, const console_keypress *ck){
 			// FALLTHROUGH
 		case pc_menu:
 			pc->starting = false; // (they want something else)
+			pc->returns_at = 0;
 			if(ck->value == KEY_F1){
 				do_menu(pc);
 			}else if(ck->value == KEY_F2){

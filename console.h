@@ -15,6 +15,7 @@
 
 // A driver has told us about a keyboard, a mouse, or a screen
 bool input_add(cap_id driver, u32 drivid);
+bool input_has_seats(size_t pc); // does anyone have a seat of their own there ?
 bool pointer_add(cap_id driver, u32 drivid);
 bool output_add(cap_id driver, u32 drivid);
 // Its driver has ended. If it's started again, what it had is still the same one
