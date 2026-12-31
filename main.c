@@ -192,6 +192,7 @@ int main(void){
 		size_t size = ipc_recv(&from, &p, sizeof(p), &cap, 1, true);
 		if(size > 0 && from.id == ticks[0].id){
 			pcs_check_time();
+			pcs_return();
 			pair_kept();
 		}else if(size >= sizeof(p.header)){
 			handle_message(from, &p, size, cap);

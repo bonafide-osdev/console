@@ -61,6 +61,7 @@ struct phys_con {
 	bool locked; // its user has to give their password before anything else (with pc_windows, that's up to the graphics engine)
 	struct virt_con *hidden; // (pc_locked) and then it's looking at this (NULL: the menu)
 	u64 used_at; // when a key or a mouse was last used there
+	u64 returns_at; // the graphics engine stopped then, and they're to have their windows back once there's another (0: no)
 };
 
 struct user_cons {
@@ -127,6 +128,7 @@ void pc_seat(size_t id, u32 seat, u32 state); // a seat there is new, or gone (G
 void pc_windows_gone(void); // the graphics engine has ended
 void pc_windows_locked(size_t output, bool locked); // or it's locked this screen (or not any more)
 void pcs_lock(u32 user); // lock all that this user is looking at
+void pcs_return(void); // give those whose graphics engine stopped their windows back, if there's another now
 void pcs_check_time(void); // lock those that have been left for too long
 
 // windows.c: what the graphics engine is told

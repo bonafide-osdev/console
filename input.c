@@ -195,6 +195,15 @@ static bool is_seat(u32 seat){
 	return false;
 }
 
+bool input_has_seats(size_t pc){
+	for(u32 seat = 1; seat < SEATS; seat++){
+		if(is_seat(seat) && last_pc[seat] == pc){
+			return true;
+		}
+	}
+	return false;
+}
+
 // Give this keyboard a seat of its own, or put it back in the first
 static void change_seat(struct input_device *in){
 	const u32 old = in->seat;
