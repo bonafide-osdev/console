@@ -66,12 +66,12 @@ static void do_pass(struct phys_con *pc){
 	pc->state = pc_login_pass;
 }
 
-// Ask auth if it's really them
-static bool authenticate(struct phys_con *pc){
+// Ask auth if it's really them. Returns who they are (0: it isn't)
+static u32 authenticate(const struct phys_con *pc){
 	const size_t size = sizeof(auth_packet) + sizeof(user_auth_t);
 	auth_packet *ap = calloc(1, size);
 	if(ap == NULL){
-		return false;
+		return 0;
 	}
 	ap->type = AUTH_AUTH_USER;
 	ap->data_length = sizeof(user_auth_t);
@@ -80,16 +80,17 @@ static bool authenticate(struct phys_con *pc){
 	memcpy(aau->name, pc->username, sizeof(aau->name));
 	memcpy(aau->secret, pc->password, sizeof(aau->secret));
 	bool success = ipc_send(auth_get_cap(), ap, size, NULL, 0) == size && ap->type == AUTH_AUTH_USER && aau->success;
-	pc->user = success ? aau->uid : 0;
+	const u32 user = success ? aau->uid : 0;
 	memset(ap, 0, size);
 	free(ap);
-	return success;
+	return user;
 }
 
 #define KEY_F1 CONSOLE_KEY_F1
 #define KEY_F2 (CONSOLE_KEY_F1 + 1)
 #define KEY_F3 (CONSOLE_KEY_F1 + 2)
 #define KEY_F4 (CONSOLE_KEY_F1 + 3)
+#define KEY_F8 (CONSOLE_KEY_F1 + 7)
 
 static void do_menu(const struct phys_con *pc){
 	const struct user_cons *uc = user_find(pc->user);
@@ -103,7 +104,7 @@ static void do_menu(const struct phys_con *pc){
 		snprintf(line, sizeof(line), "%u: %s\n", (unsigned)i + 1, uc->vcs[i]->name);
 		print(pc, line);
 	}
-	print(pc, "Hit ctrl + [num] to access application [num]\n F1 to get back here, F2 to start a new program, F3 to logout\n");
+	print(pc, "Hit ctrl + [num] to access application [num]\n F1 to get back here, F2 to start a new program, F3 to logout, alt + F8 to lock\n");
 	if(output_has_size(pc->output)){
 		print(pc, " F4 to see your windows\n");
 	}
@@ -123,6 +124,7 @@ void pc_vc_gone(const struct virt_con *vc){
 			leave_vc(pc);
 			do_menu(pc);
 		}
+		pc->hidden = (pc->hidden == vc) ? NULL : pc->hidden;
 	}
 }
 
@@ -165,6 +167,83 @@ static void number_key(struct phys_con *pc, u8 key){
 	}
 }
 
+// ---- Locking ----
+static u64 now(void){
+	u64 time = 0;
+	get_time(&time); // (100ths of a second)
+	return time;
+}
+
+static void ask_unlock(struct phys_con *pc){
+	print(pc, "Locked by ");
+	print(pc, pc->username);
+	print(pc, "\nPassword: ");
+	memset(pc->password, 0, sizeof(pc->password));
+	pc->pass_length = 0;
+}
+
+// What they were looking at goes on without being shown (and what's typed isn't for that)
+static void lock(struct phys_con *pc){
+	pc->hidden = pc->vc;
+	pc->vc = NULL;
+	pc->locked = true;
+	pc->state = pc_locked;
+	printf("CONSOLE: locked for '%s'\n", pc->username);
+	pc_clear(pc);
+	ask_unlock(pc);
+}
+
+static void unlock(struct phys_con *pc){
+	const bool ok = authenticate(pc) == pc->user; // (somebody has logged in, so that isn't 0)
+	memset(pc->password, 0, sizeof(pc->password));
+	pc->pass_length = 0;
+	if(!ok){
+		print(pc, "\nSorry, that's not right\n");
+		ask_unlock(pc);
+		return;
+	}
+	printf("CONSOLE: '%s' is back\n", pc->username);
+	pc->locked = false;
+	if(pc->hidden != NULL){
+		go_to_vc(pc, pc->hidden);
+		pc->hidden = NULL;
+	}else{
+		leave_vc(pc);
+		do_menu(pc);
+	}
+}
+
+void pcs_lock(u32 user){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		if(user != 0 && pc->user == user && !pc->locked && pc->state != pc_windows){
+			lock(pc);
+		}
+	}
+	windows_lock(user); // (that knows about those who've only logged in at one of a screen's seats too)
+}
+
+void pcs_check_time(void){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		const u64 idle = (now() - pc->used_at) / 100;
+		u32 most;
+		if(pc->user != 0 && !pc->locked && pc->state != pc_windows && idle >= AUTH_LOCK_LEAST && auth_get_lock_time(pc->user, &most)
+		   && most != 0 && idle >= most){
+			lock(pc);
+		}
+	}
+}
+
+void pc_windows_locked(size_t output, bool locked){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		if(pc->output == output && pc->state == pc_windows){ // (or they've come back here since then)
+			pc->locked = locked;
+		}
+	}
+}
+
 // Lend the screen to the graphics engine
 static void do_windows(struct phys_con *pc){
 	if(windows_enter(pc)){
@@ -180,13 +259,22 @@ static void leave_windows(struct phys_con *pc){
 	windows_leave(pc);
 }
 
+// It can't show them any more, and nobody asked for that
+static void windows_stopped(struct phys_con *pc, const char *why){
+	leave_windows(pc);
+	if(pc->locked){
+		lock(pc);
+	}else{
+		print(pc, why);
+		do_menu(pc);
+	}
+}
+
 void pc_windows_gone(void){
 	for(size_t i = 0; i < vcsys->pc_count; i++){
 		struct phys_con *pc = vcsys->pcs[i];
 		if(pc->state == pc_windows){
-			leave_windows(pc);
-			print(pc, "Sorry, the graphics engine has stopped\n");
-			do_menu(pc);
+			windows_stopped(pc, "Sorry, the graphics engine has stopped\n");
 		}
 	}
 }
@@ -194,8 +282,7 @@ void pc_windows_gone(void){
 void pc_screen_ready(size_t id){
 	struct phys_con *pc = vcsys->pcs[id];
 	if(pc->state == pc_windows && !windows_enter(pc)){ // (its driver was started again)
-		leave_windows(pc);
-		do_menu(pc);
+		windows_stopped(pc, "");
 	}
 }
 
@@ -204,6 +291,9 @@ bool pc_shows_windows(size_t id){
 }
 
 bool pc_add_pointer(size_t id, u32 seat, const console_pointer *cp){
+	if(id < vcsys->pc_count){
+		vcsys->pcs[id]->used_at = now();
+	}
 	if(!pc_shows_windows(id)){
 		return false;
 	}
@@ -244,7 +334,8 @@ static void do_logout(size_t id){
 static void login(size_t id){
 	struct phys_con *pc = vcsys->pcs[id];
 	print(pc, "\n");
-	bool success = authenticate(pc);
+	pc->user = authenticate(pc);
+	const bool success = pc->user != 0;
 	memset(pc->password, 0, sizeof(pc->password));
 	pc->pass_length = 0;
 	printf("CONSOLE: auth has said '%s' about '%s'\n", success ? "yes" : "no", pc->username);
@@ -274,6 +365,9 @@ void pc_redraw(size_t id){
 		case pc_vc:
 			vc_show(pc->vc, pc);
 			break;
+		case pc_locked:
+			ask_unlock(pc);
+			break;
 		case pc_windows: // (see pc_screen_ready)
 			break;
 	}
@@ -296,15 +390,22 @@ void pc_add_input(size_t id, u32 seat, const console_keypress *ck){
 		return;
 	}
 	struct phys_con *pc = vcsys->pcs[id];
+	pc->used_at = now();
 	const bool ours = ck->state != CONSOLE_KEY_RELEASED && ck->value >= KEY_F1 && ck->value <= KEY_F3;
 	const bool shared = seat != 0; // (someone else could be logged in there, and this has all of the screen)
 	const bool launch = ck->value == KEY_F2 && (ck->keymasks & CONSOLE_KP_ALT); // (that's for starting a program there)
-	if(pc->state == pc_windows && (!ours || launch || shared)){
+	if(pc->state == pc_windows && (!ours || launch || shared || pc->locked)){
 		windows_key(pc, seat, ck);
 		return;
 	}
 	if(ck->state == CONSOLE_KEY_RELEASED || ck->value == 0){
 		return; // (text only needs what was typed)
+	}
+	if(ck->value == KEY_F8 && (ck->keymasks & CONSOLE_KP_ALT) && pc->user != 0){
+		if(!pc->locked){
+			lock(pc);
+		}
+		return;
 	}
 	switch(pc->state){
 		case pc_login_user:
@@ -317,6 +418,13 @@ void pc_add_input(size_t id, u32 seat, const console_keypress *ck){
 		case pc_login_pass:
 			if(ck->value == '\n'){
 				login(id);
+			}else{
+				text_key(pc, pc->password, &pc->pass_length, sizeof(pc->password), ck->value, '*');
+			}
+			break;
+		case pc_locked:
+			if(ck->value == '\n'){
+				unlock(pc);
 			}else{
 				text_key(pc, pc->password, &pc->pass_length, sizeof(pc->password), ck->value, '*');
 			}
