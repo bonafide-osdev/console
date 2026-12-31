@@ -3,6 +3,8 @@
 // is copyright 2006-2007 Scott Parlane
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <pthread.h>
+
 #include "string.h"
 #include "sys/os.h"
 #include "extra/diag.h"
@@ -89,6 +91,10 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 			p->start.name[sizeof(p->start.name) - 1] = '\0';
 			pc_app_started(&p->start);
 		}
+	}else if(windows_from_engine(from, p, size)){
+		return;
+	}else if(size == sizeof(p->header) && p->header.type == CONSOLE_LOCK_US){
+		pcs_lock(cap_find_uid(from));
 	}else if(size >= sizeof(p->create) && p->header.type == CONSOLE_CREATE_US){
 		vc_create_console(from, &p->create, size - sizeof(p->create));
 	}else if(size >= sizeof(p->output) && p->header.type == CONSOLE_OUTPUT_US){
@@ -133,6 +139,28 @@ static void pair_kept(void){
 	}
 }
 
+// ---- Time ----
+// A thread sends us a message now and then, so that screens that have been left can be locked
+#define TICK 2000 // (ms)
+static cap_id ticks[2]; // (ours, and the thread's)
+
+static void *send_ticks(void *unused){
+	(void)unused;
+	char nothing = 0;
+	while(1){
+		thread_sleep(TICK);
+		ipc_reply(ticks[1], &nothing, sizeof(nothing), NULL, 0);
+	}
+	return NULL;
+}
+
+static void ticks_start(void){
+	pthread_t thread;
+	if(!create_cap((cap_id){ 0 }, ticks) || pthread_create(&thread, NULL, send_ticks, NULL) != 0){
+		printf("CONSOLE: screens won't lock by themselves\n");
+	}
+}
+
 int main(void){
 	set_description("console");
 	if(!vcs_init()){
@@ -153,12 +181,16 @@ int main(void){
 			printf("CONSOLE: couldn't ask for %s\n", classes[i]);
 		}
 	}
+	ticks_start();
 	printf("CONSOLE: started\n");
 	while(1){
 		static union packet p;
 		cap_id from = { CAP_ALL }, cap = { 0 };
 		size_t size = ipc_recv(&from, &p, sizeof(p), &cap, 1, true);
-		if(size >= sizeof(p.header)){
+		if(size > 0 && from.id == ticks[0].id){
+			pcs_check_time();
+			pair_kept();
+		}else if(size >= sizeof(p.header)){
 			handle_message(from, &p, size, cap);
 			pair_kept();
 		}else if(size == 0){

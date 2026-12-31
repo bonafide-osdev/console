@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Lending screens to the graphics engine, so someone can see their windows. It gets the keys and the mouse too, but F1 to
-// F3 always come back here
+// F3 always come back here (unless it's locked)
 
 #include "string.h"
 #include "sys/os.h"
@@ -63,6 +63,7 @@ bool windows_enter(const struct phys_con *pc){
 	};
 	_Static_assert(sizeof(ge.name) == sizeof(pc->username), "it fits");
 	memcpy(ge.name, pc->username, sizeof(ge.name));
+	ge.locked = pc->locked;
 	return output_lend(pc->output, lend) && send(&ge, sizeof(ge), NULL) && output_mode(pc->output, console_windows);
 }
 
@@ -107,6 +108,29 @@ void windows_seat(const struct phys_con *pc, u32 seat, u32 state){
 	if(engine.id != CAP_ALL){
 		send(&gs, sizeof(gs), NULL);
 	}
+}
+
+void windows_lock(u32 user){
+	graphics_lock gl = {
+		.header = { GRAPHICS_LOCK, sizeof(gl) - sizeof(graphics_packet) },
+		.user = user,
+	};
+	if(engine.id != CAP_ALL){
+		send(&gl, sizeof(gl), NULL);
+	}
+}
+
+bool windows_from_engine(cap_id from, const void *packet, size_t size){
+	const graphics_locked *gl = packet;
+	if(engine.id == CAP_ALL || from.id != engine.id){
+		return false;
+	}
+	if(size == sizeof(*gl) && gl->header.type == GRAPHICS_LOCKED && gl->screen != 0){
+		pc_windows_locked(gl->screen - 1, gl->locked != 0);
+	}else{
+		printf("CONSOLE: not sure what the graphics engine means (0x%x)\n", (unsigned)gl->header.type);
+	}
+	return true;
 }
 
 void windows_engine_gone(cap_id cap){

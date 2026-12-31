@@ -40,7 +40,7 @@ struct virt_con {
 	char *name; // the name of this vc (displayed when user is given choice of consoles)
 };
 
-typedef enum { pc_login_user, pc_login_pass, pc_menu, pc_app, pc_vc, pc_windows } pc_state;
+typedef enum { pc_login_user, pc_login_pass, pc_menu, pc_app, pc_vc, pc_windows, pc_locked } pc_state;
 
 struct phys_con {
 	pc_state state; // what are keys for ?
@@ -56,6 +56,9 @@ struct phys_con {
 	size_t output; // and which screen ?
 	size_2d size; // how big is this console really ?
 	struct virt_con *vc; // which virtual console is it looking at ? (NULL: none. Others can be looking at it too)
+	bool locked; // its user has to give their password before anything else (with pc_windows, that's up to the graphics engine)
+	struct virt_con *hidden; // (pc_locked) and then it's looking at this (NULL: the menu)
+	u64 used_at; // when a key or a mouse was last used there
 };
 
 struct user_cons {
@@ -118,6 +121,9 @@ void pc_screen_ready(size_t id); // its screen can show windows
 bool pc_shows_windows(size_t id);
 void pc_seat(size_t id, u32 seat, u32 state); // a seat there is new, or gone (GRAPHICS_SEAT_*)
 void pc_windows_gone(void); // the graphics engine has ended
+void pc_windows_locked(size_t output, bool locked); // or it's locked this screen (or not any more)
+void pcs_lock(u32 user); // lock all that this user is looking at
+void pcs_check_time(void); // lock those that have been left for too long
 
 // windows.c: what the graphics engine is told
 bool windows_enter(const struct phys_con *pc); // its user wants to see their windows
@@ -126,6 +132,8 @@ void windows_key(const struct phys_con *pc, u32 seat, const console_keypress *ck
 void windows_pointer(const struct phys_con *pc, u32 seat, const console_pointer *cp);
 void windows_seat(const struct phys_con *pc, u32 seat, u32 state);
 void windows_engine_gone(cap_id cap); // (if it was that)
+void windows_lock(u32 user); // lock what they have, at every screen that shows windows
+bool windows_from_engine(cap_id from, const void *packet, size_t size); // is this from it ? If so, do what it says
 
 // views.c: consoles that programs show somewhere else
 void view_ask(cap_id from, const console_view *cv);
