@@ -25,20 +25,23 @@ static struct virt_con *new_console(cap_id owner, u32 user, const console_create
 	struct virt_con *me = calloc(1, sizeof(struct virt_con)); // (no lines or keys, and the cursor's at the start)
 	char *name = malloc(name_length + 1);
 	char *text = malloc((size_t)cc->width * cc->height);
+	u8 *runs_on = calloc(cc->height, sizeof(*runs_on));
 	struct virt_con **t = realloc(vcsys->vcs, sizeof(struct virt_con *) * (vcsys->vc_count + 1));
 	if(t != NULL){
 		vcsys->vcs = t;
 	}
-	if(me == NULL || name == NULL || text == NULL || t == NULL){
+	if(me == NULL || name == NULL || text == NULL || runs_on == NULL || t == NULL){
 		free(me);
 		free(name);
 		free(text);
+		free(runs_on);
 		return NULL;
 	}
 	memcpy(name, cc->name, name_length);
 	name[name_length] = '\0';
 	memset(text, ' ', (size_t)cc->width * cc->height);
 	me->text = text;
+	me->runs_on = runs_on;
 	me->name = name;
 	me->app = owner;
 	me->user = user;
@@ -48,6 +51,7 @@ static struct virt_con *new_console(cap_id owner, u32 user, const console_create
 		free(me);
 		free(name);
 		free(text);
+		free(runs_on);
 		return NULL;
 	}
 	vcsys->uidn++;
@@ -56,12 +60,11 @@ static struct virt_con *new_console(cap_id owner, u32 user, const console_create
 }
 
 #define MAX_NAME 64 // (it's in a list on the screen)
-#define MAX_SIZE 200
 
 bool vc_create_console(cap_id owner, const console_create *cc, size_t name_length){
 	const u32 user = cap_find_uid(owner);
 	struct virt_con *vc = NULL;
-	if(user != 0 && name_length <= MAX_NAME && cc->width > 0 && cc->width <= MAX_SIZE && cc->height > 0 && cc->height <= MAX_SIZE){
+	if(user != 0 && name_length <= MAX_NAME && cc->width > 0 && cc->width <= CONSOLE_SIZE_MAX && cc->height > 0 && cc->height <= CONSOLE_SIZE_MAX){
 		vc = new_console(owner, user, cc, name_length);
 	}
 	console_create_ack cca = {
@@ -114,6 +117,7 @@ static void destroy(struct virt_con *vc){
 	free(vc->name);
 	free(vc->text);
 	free(vc->old);
+	free(vc->runs_on);
 	free(vc->typed);
 	free(vc);
 }
