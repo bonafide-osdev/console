@@ -116,6 +116,27 @@ void view_back(cap_id from, const console_view_back *cvb){
 	}
 }
 
+static void set(struct view *v, struct virt_con *vc){
+	v->vc = vc;
+	v->back = 0;
+	v->changed = true;
+	v->row = 0;
+	answer_if_ready(v);
+}
+
+void view_size(cap_id from, const console_view_size *cvs){
+	struct view *v = find(from, cvs->place);
+	struct virt_con *vc = (v != NULL) ? v->vc : NULL;
+	if(vc == NULL || !vc_resize(vc, (size_2d){ cvs->width, cvs->height })){
+		return;
+	}
+	for(v = views; v != NULL; v = v->next){
+		if(v->vc == vc){
+			set(v, vc); // (all of it, and none of the last size's rows)
+		}
+	}
+}
+
 void view_type(cap_id from, const console_view_type *cvt, size_t length){
 	struct view *v = find(from, cvt->place);
 	if(v != NULL && v->vc != NULL){
@@ -131,14 +152,6 @@ void view_key(cap_id from, const console_view_key *cvk){
 		go_back(v, 0); // (so they can see what they're typing)
 		vc_add_keypress(v->vc, &ck);
 	}
-}
-
-static void set(struct view *v, struct virt_con *vc){
-	v->vc = vc;
-	v->back = 0;
-	v->changed = true;
-	v->row = 0;
-	answer_if_ready(v);
 }
 
 bool views_new(struct virt_con *vc, u64 place){

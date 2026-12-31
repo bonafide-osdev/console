@@ -18,7 +18,9 @@ static void keep_first(struct virt_con *vc){
 	if(vc->old == NULL && (vc->old = malloc(vc->size.x * OLD_ROWS)) == NULL){
 		return;
 	}
-	memcpy(vc->old + (vc->old_first + vc->old_count) % OLD_ROWS * vc->size.x, row(vc, 0), vc->size.x);
+	const size_t at = (vc->old_first + vc->old_count) % OLD_ROWS;
+	memcpy(vc->old + at * vc->size.x, row(vc, 0), vc->size.x);
+	vc->old_runs_on[at] = vc->runs_on[0];
 	if(vc->old_count < OLD_ROWS){
 		vc->old_count++;
 	}else{
@@ -36,6 +38,8 @@ static bool next_line(struct virt_con *vc){
 	keep_first(vc);
 	memmove(row(vc, 0), row(vc, 1), vc->size.x * (vc->size.y - 1)); // the first one goes
 	memset(row(vc, vc->size.y - 1), ' ', vc->size.x);
+	memmove(vc->runs_on, vc->runs_on + 1, vc->size.y - 1);
+	vc->runs_on[vc->size.y - 1] = false;
 	vc->cur.y--;
 	return true;
 }
@@ -78,6 +82,7 @@ static bool put(struct virt_con *vc, struct shown *s, char c){
 		row(vc, vc->cur.y)[--vc->cur.x] = ' ';
 	}else{
 		if(vc->cur.x == vc->size.x){
+			vc->runs_on[vc->cur.y] = true;
 			moved = next_line(vc);
 			show(s, '\n');
 		}
@@ -88,7 +93,7 @@ static bool put(struct virt_con *vc, struct shown *s, char c){
 }
 
 // Do it all again, on every physical console that looks at this
-static void redraw(const struct virt_con *vc){
+void vc_redraw(const struct virt_con *vc){
 	for(size_t i = 0; i < vcsys->pc_count; i++){
 		const struct phys_con *pc = vcsys->pcs[i];
 		if(pc->vc == vc){
@@ -120,7 +125,7 @@ static void print_stream(struct virt_con *vc, const char *data, size_t length){
 	}
 	flush(&s);
 	if(moved && vc->drawn){ // (the screen can have more rows, so what's drawn isn't where it should be)
-		redraw(vc);
+		vc_redraw(vc);
 	}
 }
 
@@ -154,7 +159,7 @@ static void print_block(struct virt_con *vc, size_t x, size_t y, const char *dat
 		}
 	}
 	if(first){
-		redraw(vc);
+		vc_redraw(vc);
 	}
 }
 

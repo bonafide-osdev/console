@@ -30,6 +30,7 @@ union packet {
 	console_view view;
 	console_view_key view_key;
 	console_view_back view_back;
+	console_view_size view_size;
 	console_view_type view_type;
 	auth_packet auth;
 	loader_start start;
@@ -109,6 +110,8 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		view_key(from, &p->view_key);
 	}else if(size == sizeof(p->view_back) && p->header.type == CONSOLE_VIEW_BACK_US){
 		view_back(from, &p->view_back);
+	}else if(size == sizeof(p->view_size) && p->header.type == CONSOLE_VIEW_SIZE_US){
+		view_size(from, &p->view_size);
 	}else if(size > sizeof(p->view_type) && p->header.type == CONSOLE_VIEW_TYPE_US){
 		view_type(from, &p->view_type, size - sizeof(p->view_type));
 	}else if(size == sizeof(p->ident) && p->header.type == CONSOLE_IDENT_OUTPUT){

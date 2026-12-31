@@ -26,6 +26,8 @@ struct virt_con {
 	char *text; // what's on it: size.y rows of size.x characters
 	char *old; // the rows that went off the top of that: the last OLD_ROWS (NULL: none have)
 	size_t old_first, old_count; // (they go around)
+	u8 *runs_on; // for each row, was it full, and what's on the next is the rest of it ?
+	u8 old_runs_on[OLD_ROWS]; // (and for each of the old ones)
 	struct keypress keys[KEYS]; // the ones that the program hasn't got yet
 	size_t key_first; // (they go around)
 	size_t key_count;
@@ -92,6 +94,8 @@ void vc_add_keypress(struct virt_con *vc, const console_keypress *ck); // there'
 void vc_add_text(struct virt_con *vc, const char *text, size_t length); // and this many
 void vc_show(const struct virt_con *vc, const struct phys_con *pc); // print all that's on it, on this physical console (which is clear)
 struct virt_con *vc_find(cap_id from, console id); // NULL: they don't have one with that id
+bool vc_resize(struct virt_con *vc, size_2d size); // (size.c) false: it can't be that size, and is still the old one
+void vc_redraw(const struct virt_con *vc); // on every physical console that's looking at it
 void vc_destroy(cap_id from, console id); // a program doesn't want its console any more
 void vc_owner_gone(cap_id owner); // a program has ended, so its consoles go too
 bool vc_user_add(u32 uid, struct virt_con *c); // this virtual console (c) is owned by the user
@@ -139,6 +143,7 @@ bool windows_from_engine(cap_id from, const void *packet, size_t size); // is th
 void view_ask(cap_id from, const console_view *cv);
 void view_key(cap_id from, const console_view_key *cvk);
 void view_back(cap_id from, const console_view_back *cvb);
+void view_size(cap_id from, const console_view_size *cvs);
 void view_type(cap_id from, const console_view_type *cvt, size_t length);
 void views_moved(const struct virt_con *vc); // its rows have all moved up by one
 bool views_new(struct virt_con *vc, u64 place); // this was created for that place. true: it's there now
