@@ -124,6 +124,7 @@ void pc_add_input(size_t id, u32 seat, const console_keypress *ck); // a key was
 bool pc_add_pointer(size_t id, u32 seat, const console_pointer *cp); // a mouse was used there. false: nothing there wants it
 void pc_screen_ready(size_t id); // its screen can show windows
 bool pc_shows_windows(size_t id);
+size_t pc_screen(size_t id); // which screen it has
 void pc_seat(size_t id, u32 seat, u32 state); // a seat there is new, or gone (GRAPHICS_SEAT_*)
 void pc_windows_gone(void); // the graphics engine has ended
 void pc_windows_locked(size_t output, bool locked); // or it's locked this screen (or not any more)
