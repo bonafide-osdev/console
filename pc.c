@@ -309,6 +309,10 @@ void pc_screen_ready(size_t id){
 	}
 }
 
+size_t pc_screen(size_t id){
+	return (id < vcsys->pc_count) ? vcsys->pcs[id]->output : 0;
+}
+
 bool pc_shows_windows(size_t id){
 	return id < vcsys->pc_count && vcsys->pcs[id]->state == pc_windows;
 }

@@ -195,8 +195,11 @@ bool output_pair(size_t input, size_t output, size_t *pc){
 	outputs[output].connected = true;
 	outputs[output].pc = *pc;
 	printf("CONSOLE: keyboard %u and screen %u are a console now\n", (unsigned)input + 1, (unsigned)output + 1);
-	const char done[] = "Pairing successful\n";
+	const char done[] = "Pairing successful\n", mouse[] = "Press both buttons of a mouse to use that here too\n";
 	output_print(output, done, strlen(done));
+	if(output_has_size(output)){ // (text doesn't use them)
+		output_print(output, mouse, strlen(mouse));
+	}
 	pc_do_login(*pc);
 	return true;
 }

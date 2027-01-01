@@ -19,13 +19,14 @@ struct input_device {
 	cap_id cap; // its driver (CAP_ALL: that has ended)
 	u32 driver_id; // devmgr's id for that
 	u32 drivid; // the driver's id for it
+	bool connected; // is it part of a physical console yet ? (Nothing that it does is used until it is)
 	// a keyboard's
-	bool connected; // is it part of a physical console yet ?
 	size_t pc; // which one
 	u8 held[256 / 8]; // which keys are (a bit for each)
 	// a mouse's
 	u32 buttons;
-	int x, y; // from where it was first
+	bool joining; // those are still the ones that it joined with
+	int x, y; // from where it joined
 	// both
 	u32 seat; // which one it's part of (0: the first, as almost everything is)
 };
@@ -40,6 +41,7 @@ static struct input_list keyboards, pointers;
 // alt and F5 on a keyboard, and then clicks a mouse: those are a seat of their own. (Alt and F5 again puts them back)
 #define SEATS 8
 static size_t last_pc[SEATS]; // the last whose keyboard was used: so that's where the seat's mice are
+static u32 last_seat = 0; // and the seat of the last one of all
 static u32 waiting = 0; // which seat needs a mouse (0: none)
 
 // Its driver has told us about it: type is what it said
@@ -126,6 +128,15 @@ static void hold(struct input_device *in, const console_keypress *ck){
 	*held = (ck->state == CONSOLE_KEY_RELEASED) ? (*held & ~bit) : (*held | bit);
 }
 
+static bool any_keyboard(void){
+	for(size_t i = 0; i < keyboards.count; i++){
+		if(keyboards.devices[i].connected){
+			return true;
+		}
+	}
+	return false;
+}
+
 static unsigned count_held(void){
 	unsigned count = 0;
 	for(size_t i = 0; i < keyboards.count; i++){
@@ -134,6 +145,19 @@ static unsigned count_held(void){
 		}
 	}
 	return count;
+}
+
+#define JOIN_BUTTONS 3 // (left and right)
+
+// It's part of the same as the keyboard that was used last, once both of its buttons are pressed
+static void pointer_join(struct input_device *in, u32 id){
+	if((in->buttons & JOIN_BUTTONS) != JOIN_BUTTONS || !any_keyboard()){
+		return;
+	}
+	in->connected = in->joining = true;
+	in->seat = last_seat;
+	in->x = in->y = 0;
+	printf("CONSOLE: mouse %u is for screen %u now\n", (unsigned)id, (unsigned)pc_screen(last_pc[last_seat]) + 1);
 }
 
 // (Text doesn't use mice, so this only says in the log when a button's pressed)
@@ -146,9 +170,18 @@ void input_pointer(cap_id from, const console_pointer *cp){
 	in->buttons = cp->buttons;
 	if(pressed != 0 && waiting != 0){
 		in->seat = waiting;
+		in->connected = in->joining = true;
 		printf("CONSOLE: mouse %u is in seat %u\n", (unsigned)cp->id, (unsigned)in->seat + 1);
 		pc_seat(last_pc[waiting], waiting, GRAPHICS_SEAT_READY);
 		waiting = 0;
+		return;
+	}
+	if(in->joining){
+		in->joining = in->buttons != 0; // (the windows don't hear of those)
+		return;
+	}
+	if(!in->connected){
+		pointer_join(in, cp->id);
 		return;
 	}
 	in->x += cp->x;
@@ -212,6 +245,7 @@ static void change_seat(struct input_device *in){
 		leave_seat(&keyboards, old);
 		leave_seat(&pointers, old);
 		waiting = (waiting == old) ? 0 : waiting;
+		last_seat = (last_seat == old) ? 0 : last_seat;
 		pc_seat(in->pc, old, GRAPHICS_SEAT_GONE);
 		return;
 	}
@@ -244,6 +278,7 @@ void input_key(cap_id from, const console_keypress *ck){
 			return;
 		}
 		last_pc[in->seat] = in->pc;
+		last_seat = in->seat;
 		pc_add_input(in->pc, in->seat, ck);
 		return;
 	}
@@ -253,6 +288,10 @@ void input_key(cap_id from, const console_keypress *ck){
 	if((ck->keymasks & CONSOLE_KP_CTRL) && screen_of_key(ck->value, &screen)){
 		if(output_can_pair(screen)){
 			in->connected = output_pair(ck->id - 1, screen, &in->pc);
+			if(in->connected){
+				last_pc[in->seat] = in->pc;
+				last_seat = in->seat;
+			}
 		}else{
 			printf("CONSOLE: cant pair with %u\n", (unsigned)screen + 1);
 		}
