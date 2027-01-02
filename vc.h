@@ -54,14 +54,15 @@ struct phys_con {
 	char app[256]; // which application to start
 	size_t app_length;
 	bool starting; // has it started one, whose console it should go to ?
-	size_t input; // which keyboard is it ? (ids from console.h)
-	size_t output; // and which screen ?
+	size_t output; // which screen is it ? (ids from console.h)
+	u32 joined; // and what is there to use it with ? (GRAPHICS_HAS_*)
+	char last_name[32]; // who logged in there last (ended by a 0)
 	size_2d size; // how big is this console really ?
 	struct virt_con *vc; // which virtual console is it looking at ? (NULL: none. Others can be looking at it too)
 	bool locked; // its user has to give their password before anything else (with pc_windows, that's up to the graphics engine)
 	struct virt_con *hidden; // (pc_locked) and then it's looking at this (NULL: the menu)
 	u64 used_at; // when a key or a mouse was last used there
-	u64 returns_at; // the graphics engine stopped then, and they're to have their windows back once there's another (0: no)
+	u64 returns_at; // since when has it been waiting for a graphics engine, to have its windows or the login screen (back) ? (0: it isn't)
 };
 
 struct user_cons {
@@ -111,7 +112,8 @@ u32 cap_find_uid(cap_id cap); // 0: it hasn't become one
 void cap_unpair(cap_id cap);
 
 // device (physical console) side
-bool pc_create_console(size_t input, size_t output, size_t *id); // add a new physical console to the system
+bool pc_create_console(size_t output, size_t *id); // add a new physical console to the system
+void pc_joined(size_t id, u32 what); // there's a keyboard or a mouse for it now (GRAPHICS_HAS_*)
 void pc_do_login(size_t id); // prompt for login on the console
 void pc_redraw(size_t id); // its screen was cleared
 void pc_print(const struct phys_con *pc, const char *text, size_t length);
@@ -127,13 +129,15 @@ bool pc_shows_windows(size_t id);
 size_t pc_screen(size_t id); // which screen it has
 void pc_seat(size_t id, u32 seat, u32 state); // a seat there is new, or gone (GRAPHICS_SEAT_*)
 void pc_windows_gone(void); // the graphics engine has ended
+void pc_windows_login(size_t output, u32 user, const char *name); // someone's logged in there, with its login screen
 void pc_windows_locked(size_t output, bool locked); // or it's locked this screen (or not any more)
 void pcs_lock(u32 user); // lock all that this user is looking at
 void pcs_return(void); // give those whose graphics engine stopped their windows back, if there's another now
 void pcs_check_time(void); // lock those that have been left for too long
 
 // windows.c: what the graphics engine is told
-bool windows_enter(const struct phys_con *pc); // its user wants to see their windows
+bool windows_enter(const struct phys_con *pc); // its user wants to see their windows (or nobody has logged in: it asks who they are)
+void windows_joined(const struct phys_con *pc);
 void windows_leave(const struct phys_con *pc);
 void windows_key(const struct phys_con *pc, u32 seat, const console_keypress *ck);
 void windows_pointer(const struct phys_con *pc, u32 seat, const console_pointer *cp);

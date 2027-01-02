@@ -11,6 +11,7 @@
 
 #include "console.h"
 #include "vc.h"
+#include "graphics/engine.h"
 
 struct output_device {
 	cap_id cap; // its driver (CAP_ALL: that has ended)
@@ -18,6 +19,7 @@ struct output_device {
 	u32 drivid; // the driver's id for it
 	bool connected; // is it part of a physical console yet ?
 	size_t pc; // which one
+	bool paired; // does that have a keyboard ? (One that can show pixels is one before then, for the login screen)
 	u32 width, height; // in pixels (0: it can only show text)
 	bool lent; // can the graphics engine draw on it ?
 };
@@ -102,6 +104,16 @@ void output_driver_gone(cap_id driver){
 	}
 }
 
+bool output_ask_pair(size_t id){
+	char how[] = "Hit ctrl-1 to pair a keyboard with this screen\n";
+	const size_t place = strlen("Hit ctrl-");
+	if(id >= 9 + 26){
+		return true; // (there isn't a key for it)
+	}
+	how[place] = (id < 9) ? '1' + id : 'a' + (id - 9);
+	return output_print(id, how, strlen(how));
+}
+
 bool output_add(cap_id driver, u32 drivid){
 	const u32 driver_id = devmgr_driver_id(driver);
 	size_t id = 0;
@@ -127,17 +139,11 @@ bool output_add(cap_id driver, u32 drivid){
 	if(!ipc_reply(driver, &ci, sizeof(ci), NULL, 0) || !set_mode(driver, console_append)){
 		return false;
 	}
-	if(outputs[id].connected){
+	if(outputs[id].paired){
 		pc_redraw(outputs[id].pc);
 		return true;
 	}
-	char how[] = "Hit ctrl-1 to pair a keyboard with this screen\n";
-	const size_t place = strlen("Hit ctrl-");
-	if(id >= 9 + 26){
-		return true; // (there isn't a key for it)
-	}
-	how[place] = (id < 9) ? '1' + id : 'a' + (id - 9);
-	return output_print(id, how, strlen(how));
+	return output_ask_pair(id);
 }
 
 bool output_mode(size_t id, u32 mode){
@@ -155,6 +161,9 @@ void output_set_size(cap_id from, const console_screen_size *css){
 	struct output_device *o = &outputs[css->id - 1];
 	o->width = css->width;
 	o->height = css->height;
+	if(output_has_size(css->id - 1)){
+		o->connected = o->connected || pc_create_console(css->id - 1, &o->pc);
+	}
 	if(o->connected){
 		pc_screen_ready(o->pc);
 	}
@@ -184,17 +193,21 @@ bool output_can_pair(size_t id){
 }
 
 bool output_pair(size_t input, size_t output, size_t *pc){
-	if(output_can_pair(output) && outputs[output].connected){
+	if(output_can_pair(output) && outputs[output].paired){
 		*pc = outputs[output].pc; // (it's another keyboard for that)
 		printf("CONSOLE: keyboard %u is for screen %u too\n", (unsigned)input + 1, (unsigned)output + 1);
 		return true;
 	}
-	if(!output_can_pair(output) || !pc_create_console(input, output, pc)){
+	if(!output_can_pair(output) || (!outputs[output].connected && !pc_create_console(output, &outputs[output].pc))){
 		return false;
 	}
-	outputs[output].connected = true;
-	outputs[output].pc = *pc;
+	outputs[output].connected = outputs[output].paired = true;
+	*pc = outputs[output].pc;
 	printf("CONSOLE: keyboard %u and screen %u are a console now\n", (unsigned)input + 1, (unsigned)output + 1);
+	pc_joined(*pc, GRAPHICS_HAS_KEYBOARD);
+	if(pc_shows_windows(*pc)){
+		return true; // (the login screen says what to do)
+	}
 	const char done[] = "Pairing successful\n", mouse[] = "Press both buttons of a mouse to use that here too\n";
 	output_print(output, done, strlen(done));
 	if(output_has_size(output)){ // (text doesn't use them)

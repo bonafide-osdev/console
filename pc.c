@@ -1,6 +1,6 @@
 //              ---- pc.c ----
 // this source code (making up part of the console engine)
-// is copyright 2006-2007 Scott Parlane
+// is copyright 2006-2007, 2027 Scott Parlane
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "stdio.h"
@@ -13,8 +13,9 @@
 
 #include "console.h"
 #include "vc.h"
+#include "graphics/engine.h"
 
-bool pc_create_console(size_t input, size_t output, size_t *id){
+bool pc_create_console(size_t output, size_t *id){
 	struct phys_con *me = calloc(1, sizeof(struct phys_con)); // (nobody's logged in, and it isn't showing a console)
 	struct phys_con **t = realloc(vcsys->pcs, sizeof(struct phys_con *) * (vcsys->pc_count + 1));
 	if(t != NULL){
@@ -24,7 +25,6 @@ bool pc_create_console(size_t input, size_t output, size_t *id){
 		free(me);
 		return false;
 	}
-	me->input = input;
 	me->output = output;
 	*id = vcsys->pc_count;
 	vcsys->pcs[vcsys->pc_count++] = me;
@@ -244,6 +244,66 @@ void pc_windows_locked(size_t output, bool locked){
 	}
 }
 
+// ---- The graphics engine ----
+// Let it ask who's there, when nobody has logged in. false: there isn't one
+static bool login_screen(struct phys_con *pc){
+	if(!windows_enter(pc)){
+		return false;
+	}
+	memset(pc->password, 0, sizeof(pc->password));
+	pc->pass_length = 0;
+	pc->returns_at = 0;
+	pc->state = pc_windows;
+	printf("CONSOLE: screen %u has the login screen\n", (unsigned)pc->output + 1);
+	return true;
+}
+
+// Ask that in text
+static void login_text(size_t id){
+	struct phys_con *pc = vcsys->pcs[id];
+	if(pc->joined & GRAPHICS_HAS_KEYBOARD){
+		pc_do_login(id);
+	}else{
+		pc->state = pc_login_user;
+		output_ask_pair(pc->output);
+	}
+}
+
+// Nobody has logged in, or started to
+static bool nobody(const struct phys_con *pc){
+	return pc->user == 0 && pc->state == pc_login_user && pc->user_length == 0;
+}
+
+void pc_joined(size_t id, u32 what){
+	if(id < vcsys->pc_count){
+		struct phys_con *pc = vcsys->pcs[id];
+		pc->joined |= what;
+		if(pc->state == pc_windows){
+			windows_joined(pc);
+		}
+	}
+}
+
+void pc_windows_login(size_t output, u32 user, const char *name){
+	for(size_t i = 0; i < vcsys->pc_count; i++){
+		struct phys_con *pc = vcsys->pcs[i];
+		if(pc->output != output || pc->state != pc_windows || pc->user != 0){
+			continue; // (or they've come back here since then, so they still have to)
+		}
+		memcpy(pc->username, name, sizeof(pc->username));
+		pc->username[sizeof(pc->username) - 1] = '\0';
+		if(!pc_user_add(user, pc)){
+			printf("CONSOLE: no memory for '%s' to log in\n", pc->username);
+			windows_enter(pc); // (it asks again)
+			continue;
+		}
+		pc->user = user;
+		pc->used_at = now();
+		memcpy(pc->last_name, pc->username, sizeof(pc->last_name));
+		printf("CONSOLE: '%s' has logged in, and is looking at their windows\n", pc->username);
+	}
+}
+
 // Lend the screen to the graphics engine
 static void do_windows(struct phys_con *pc){
 	if(windows_enter(pc)){
@@ -260,9 +320,12 @@ static void leave_windows(struct phys_con *pc){
 }
 
 // It can't show them any more, and nobody asked for that
-static void windows_stopped(struct phys_con *pc, const char *why){
+static void windows_stopped(size_t id, const char *why){
+	struct phys_con *pc = vcsys->pcs[id];
 	leave_windows(pc);
-	if(pc->locked){
+	if(pc->user == 0){
+		login_text(id);
+	}else if(pc->locked){
 		lock(pc);
 	}else{
 		print(pc, why);
@@ -275,8 +338,8 @@ void pc_windows_gone(void){
 		struct phys_con *pc = vcsys->pcs[i];
 		if(pc->state == pc_windows){
 			// (the next one won't know who else was logged in there, and their keyboard would be this user's)
-			pc->locked = pc->locked || input_has_seats(i);
-			windows_stopped(pc, "Sorry, the graphics engine has stopped. Your windows will be back if it can be started again\n");
+			pc->locked = pc->user != 0 && (pc->locked || input_has_seats(i));
+			windows_stopped(i, "Sorry, the graphics engine has stopped. Your windows will be back if it can be started again\n");
 			pc->returns_at = now();
 		}
 	}
@@ -288,11 +351,13 @@ void pcs_return(void){
 	for(size_t i = 0; i < vcsys->pc_count; i++){
 		struct phys_con *pc = vcsys->pcs[i];
 		// (not while they're doing something else)
-		if(pc->returns_at == 0 || !(pc->state == pc_menu || (pc->state == pc_locked && pc->pass_length == 0))){
+		if(pc->returns_at == 0 || !(pc->state == pc_menu || nobody(pc) || (pc->state == pc_locked && pc->pass_length == 0))){
 			continue;
 		}
 		if(now() - pc->returns_at > RETURN_IN){
 			pc->returns_at = 0;
+		}else if(pc->user == 0){
+			login_screen(pc);
 		}else if(windows_enter(pc)){
 			pc->state = pc_windows;
 			pc->returns_at = 0;
@@ -305,7 +370,9 @@ void pcs_return(void){
 void pc_screen_ready(size_t id){
 	struct phys_con *pc = vcsys->pcs[id];
 	if(pc->state == pc_windows && !windows_enter(pc)){ // (its driver was started again)
-		windows_stopped(pc, "");
+		windows_stopped(id, "");
+	}else if(nobody(pc) && !login_screen(pc)){
+		pc->returns_at = now(); // (the graphics engine could still be starting)
 	}
 }
 
@@ -352,6 +419,9 @@ static void do_logout(size_t id){
 	pc_user_del(pc->user, pc);
 	pc->user = 0;
 	printf("CONSOLE: '%s' has logged out\n", pc->username);
+	if(login_screen(pc)){
+		return;
+	}
 	print(pc, "Goodbye ");
 	print(pc, pc->username);
 	print(pc, "\n");
@@ -370,6 +440,8 @@ static void login(size_t id){
 		pc_do_login(id);
 		return;
 	}
+	memcpy(pc->last_name, pc->username, sizeof(pc->last_name));
+	pc->returns_at = 0;
 	pc->state = pc_menu;
 	do_menu(pc);
 }
@@ -418,7 +490,8 @@ void pc_add_input(size_t id, u32 seat, const console_keypress *ck){
 	}
 	struct phys_con *pc = vcsys->pcs[id];
 	pc->used_at = now();
-	const bool ours = ck->state != CONSOLE_KEY_RELEASED && ck->value >= KEY_F1 && ck->value <= KEY_F3;
+	// (F2 and F3 aren't anything to the login screen)
+	const bool ours = ck->state != CONSOLE_KEY_RELEASED && ck->value >= KEY_F1 && ck->value <= (pc->user != 0 ? KEY_F3 : KEY_F1);
 	const bool shared = seat != 0; // (someone else could be logged in there, and this has all of the screen)
 	const bool launch = ck->value == KEY_F2 && (ck->keymasks & CONSOLE_KP_ALT); // (that's for starting a program there)
 	if(pc->state == pc_windows && (!ours || launch || shared || pc->locked)){
@@ -432,6 +505,14 @@ void pc_add_input(size_t id, u32 seat, const console_keypress *ck){
 		if(!pc->locked){
 			lock(pc);
 		}
+		return;
+	}
+	if(pc->user == 0 && pc->state == pc_windows){ // F1: they want to do it in text
+		leave_windows(pc);
+		login_text(id);
+		return;
+	}
+	if(pc->user == 0 && ck->value == KEY_F4 && login_screen(pc)){
 		return;
 	}
 	switch(pc->state){
