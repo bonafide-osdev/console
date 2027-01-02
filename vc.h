@@ -1,6 +1,6 @@
 //              ---- vc.h ----
 // this source code (making up part of the console engine)
-// is copyright 2006 Scott Parlane
+// is copyright 2006, 2027 Scott Parlane
 // SPDX-License-Identifier: GPL-3.0-only
 
 #ifndef vc_h
@@ -129,7 +129,7 @@ bool pc_shows_windows(size_t id);
 size_t pc_screen(size_t id); // which screen it has
 void pc_seat(size_t id, u32 seat, u32 state); // a seat there is new, or gone (GRAPHICS_SEAT_*)
 void pc_windows_gone(void); // the graphics engine has ended
-void pc_windows_login(size_t output, u32 user, const char *name); // someone's logged in there, with its login screen
+void pc_windows_login(size_t output, u32 user, const char *name); // someone's logged in there, with its login screen (0: or out)
 void pc_windows_locked(size_t output, bool locked); // or it's locked this screen (or not any more)
 void pcs_lock(u32 user); // lock all that this user is looking at
 void pcs_return(void); // give those whose graphics engine stopped their windows back, if there's another now
