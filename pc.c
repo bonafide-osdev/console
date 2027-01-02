@@ -66,7 +66,8 @@ static void do_pass(struct phys_con *pc){
 	pc->state = pc_login_pass;
 }
 
-// Ask auth if it's really them. Returns who they are (0: it isn't)
+// Ask auth if it's really them. Returns who they are (0: it isn't). If there have been too many that weren't, they're told how long
+// it is until there can be another
 static u32 authenticate(const struct phys_con *pc){
 	const size_t size = sizeof(auth_packet) + sizeof(user_auth_t);
 	auth_packet *ap = calloc(1, size);
@@ -81,6 +82,11 @@ static u32 authenticate(const struct phys_con *pc){
 	memcpy(aau->secret, pc->password, sizeof(aau->secret));
 	bool success = ipc_send(auth_get_cap(), ap, size, NULL, 0) == size && ap->type == AUTH_AUTH_USER && aau->success;
 	const u32 user = success ? aau->uid : 0;
+	if(!success && aau->wait != 0){
+		char text[64];
+		snprintf(text, sizeof(text), "\nToo many wrong ones. Wait %u second%s", (unsigned)aau->wait, (aau->wait == 1) ? "" : "s");
+		print(pc, text);
+	}
 	memset(ap, 0, size);
 	free(ap);
 	return user;
@@ -452,6 +458,7 @@ static void login(size_t id){
 	pc->pass_length = 0;
 	printf("CONSOLE: auth has said '%s' about '%s'\n", success ? "yes" : "no", pc->username);
 	if(!success || !pc_user_add(pc->user, pc)){
+		print(pc, "\nSorry, that's not right\n");
 		pc_do_login(id);
 		return;
 	}
