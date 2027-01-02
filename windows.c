@@ -1,6 +1,6 @@
 //              ---- windows.c ----
 // this source code (making up part of the console engine)
-// is copyright 2026 Scott Parlane
+// is copyright 2026-2027 Scott Parlane
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Lending screens to the graphics engine, so someone can see their windows. It gets the keys and the mouse too, but F1 to
@@ -141,7 +141,7 @@ bool windows_from_engine(cap_id from, const void *packet, size_t size){
 	}
 	if(size == sizeof(*gl) && gl->header.type == GRAPHICS_LOCKED && gl->screen != 0){
 		pc_windows_locked(gl->screen - 1, gl->locked != 0);
-	}else if(size == sizeof(*in) && in->header.type == GRAPHICS_LOGIN && in->screen != 0 && in->user != 0){
+	}else if(size == sizeof(*in) && in->header.type == GRAPHICS_LOGIN && in->screen != 0){
 		pc_windows_login(in->screen - 1, in->user, in->name);
 	}else{
 		printf("CONSOLE: not sure what the graphics engine means (0x%x)\n", (unsigned)gl->header.type);

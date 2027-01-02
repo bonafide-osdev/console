@@ -284,9 +284,24 @@ void pc_joined(size_t id, u32 what){
 	}
 }
 
+// It says that whoever was there has logged out, and it's asking who's next
+static void windows_logout(struct phys_con *pc){
+	if(pc->user != 0){
+		pc_user_del(pc->user, pc);
+		pc->user = 0;
+		pc->locked = false;
+		pc->hidden = NULL;
+		printf("CONSOLE: '%s' has logged out\n", pc->username);
+	}
+}
+
 void pc_windows_login(size_t output, u32 user, const char *name){
 	for(size_t i = 0; i < vcsys->pc_count; i++){
 		struct phys_con *pc = vcsys->pcs[i];
+		if(user == 0 && pc->output == output && pc->state == pc_windows){
+			windows_logout(pc);
+			continue;
+		}
 		if(pc->output != output || pc->state != pc_windows || pc->user != 0){
 			continue; // (or they've come back here since then, so they still have to)
 		}
