@@ -158,6 +158,7 @@ static void pointer_join(struct input_device *in, u32 id){
 	in->seat = last_seat;
 	in->x = in->y = 0;
 	printf("CONSOLE: mouse %u is for screen %u now\n", (unsigned)id, (unsigned)pc_screen(last_pc[last_seat]) + 1);
+	pc_joined(last_pc[last_seat], GRAPHICS_HAS_MOUSE);
 }
 
 // (Text doesn't use mice, so this only says in the log when a button's pressed)

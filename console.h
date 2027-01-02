@@ -29,8 +29,11 @@ void input_pointer(cap_id from, const console_pointer *cp);
 
 // Can a keyboard be paired with this screen ?
 bool output_can_pair(size_t id);
-// Pair them, which makes a physical console. false: it didn't work
+// Pair them, which makes a physical console if it isn't one. false: it didn't work
 bool output_pair(size_t input, size_t output, size_t *pc);
+
+// Say how to do that
+bool output_ask_pair(size_t id);
 
 // Print on a screen
 bool output_print(size_t id, const char *text, size_t length);

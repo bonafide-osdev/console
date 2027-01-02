@@ -61,10 +61,23 @@ bool windows_enter(const struct phys_con *pc){
 		.screen = pc->output + 1,
 		.user = pc->user,
 	};
-	_Static_assert(sizeof(ge.name) == sizeof(pc->username), "it fits");
-	memcpy(ge.name, pc->username, sizeof(ge.name));
+	_Static_assert(sizeof(ge.name) == sizeof(pc->username) && sizeof(ge.name) == sizeof(pc->last_name), "it fits");
+	memcpy(ge.name, (pc->user != 0) ? pc->username : pc->last_name, sizeof(ge.name));
 	ge.locked = pc->locked;
-	return output_lend(pc->output, lend) && send(&ge, sizeof(ge), NULL) && output_mode(pc->output, console_windows);
+	if(!output_lend(pc->output, lend) || !send(&ge, sizeof(ge), NULL) || !output_mode(pc->output, console_windows)){
+		return false;
+	}
+	windows_joined(pc);
+	return true;
+}
+
+void windows_joined(const struct phys_con *pc){
+	graphics_joined gj = {
+		.header = { GRAPHICS_JOINED, sizeof(gj) - sizeof(graphics_packet) },
+		.screen = pc->output + 1,
+		.what = pc->joined,
+	};
+	send(&gj, sizeof(gj), NULL);
 }
 
 void windows_leave(const struct phys_con *pc){
@@ -122,11 +135,14 @@ void windows_lock(u32 user){
 
 bool windows_from_engine(cap_id from, const void *packet, size_t size){
 	const graphics_locked *gl = packet;
+	const graphics_login *in = packet;
 	if(engine.id == CAP_ALL || from.id != engine.id){
 		return false;
 	}
 	if(size == sizeof(*gl) && gl->header.type == GRAPHICS_LOCKED && gl->screen != 0){
 		pc_windows_locked(gl->screen - 1, gl->locked != 0);
+	}else if(size == sizeof(*in) && in->header.type == GRAPHICS_LOGIN && in->screen != 0 && in->user != 0){
+		pc_windows_login(in->screen - 1, in->user, in->name);
 	}else{
 		printf("CONSOLE: not sure what the graphics engine means (0x%x)\n", (unsigned)gl->header.type);
 	}
